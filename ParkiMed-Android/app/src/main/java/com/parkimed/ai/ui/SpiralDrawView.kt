@@ -52,14 +52,17 @@ class SpiralDrawView @JvmOverloads constructor(
         }
         canvas.drawPath(guidePath, guide)
 
-        // user's trace (each stroke drawn; strokes accumulate)
+        // user's trace: each stroke drawn; NaN markers are stroke breaks
         if (points.size > 1) {
-            val path = android.graphics.Path().apply {
-                moveTo(points[0][0], points[0][1])
-                for (i in 1 until points.size) {
-                    if (points[i].size < 2) continue
-                    lineTo(points[i][0], points[i][1])
+            val path = android.graphics.Path()
+            var needMove = true
+            for (p in points) {
+                if (p.size < 2 || p[0].isNaN() || p[1].isNaN()) {
+                    needMove = true
+                    continue
                 }
+                if (needMove) { path.moveTo(p[0], p[1]); needMove = false }
+                else path.lineTo(p[0], p[1])
             }
             canvas.drawPath(path, pen)
         }

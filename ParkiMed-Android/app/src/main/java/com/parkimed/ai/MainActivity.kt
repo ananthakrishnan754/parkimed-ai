@@ -47,7 +47,7 @@ class MainActivity : AppCompatActivity() {
         txtDate.text = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date()).uppercase(Locale.getDefault())
 
         // Header gear -> Settings
-        findViewById<LinearLayout>(R.id.btnSettings).setOnClickListener {
+        findViewById<android.widget.FrameLayout>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         findViewById<TextView>(R.id.txtNextDose).text = buildString {
