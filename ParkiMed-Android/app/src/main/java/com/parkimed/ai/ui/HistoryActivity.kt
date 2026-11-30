@@ -53,9 +53,9 @@ class HistoryActivity : AppCompatActivity() {
                         v.findViewById<View>(R.id.dotState).background.setTint(if (isOn) onC else offC)
                         v.findViewById<TextView>(R.id.txtWhen).text = fmt.format(Date(r.timestamp))
                         v.findViewById<TextView>(R.id.txtSource).text = r.sourcesUsed
-                        v.findViewById<TextView>(R.id.txtState).text = r.onOff
+                        v.findViewById<TextView>(R.id.txtState).text = if (isOn) "Working" else "Worn off"
                         v.findViewById<TextView>(R.id.txtState).setTextColor(if (isOn) onC else offC)
-                        v.findViewById<TextView>(R.id.txtSev).text = "sev %.1f".format(r.severity)
+                        v.findViewById<TextView>(R.id.txtSev).text = "score %.1f".format(r.severity)
                         v.findViewById<ProgressBar>(R.id.sevBar).progress = (r.severity * 10).toInt()
                         return v
                     }

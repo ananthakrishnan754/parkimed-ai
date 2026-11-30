@@ -61,7 +61,7 @@ class ResultsActivity : AppCompatActivity() {
         findViewById<android.widget.LinearLayout>(R.id.cardResult)
             .setBackgroundResource(if (isOn) R.drawable.bg_on_state else R.drawable.bg_off_state)
 
-        title.text = "Medication state: ${r.onOff}"
+        title.text = if (isOn) "Your medicine is working" else "Your medicine has worn off"
         title.setTextColor(if (isOn) onColor else offColor)
 
         // confidence visualization: thin progress bar under the severity
@@ -69,9 +69,9 @@ class ResultsActivity : AppCompatActivity() {
         confBar.progress = (r.confidence * 100).toInt()
 
         detail.text = buildString {
-            appendLine("Severity: %.1f / 5".format(r.severity))
-            appendLine("Confidence: %.0f%%".format(r.confidence * 100))
-            appendLine("Modalities used: ${r.sourcesUsed}")
+            appendLine("Movement score: ${"%.1f".format(r.severity)} / 5 — ${com.parkimed.ai.ai.Explainer.severityBand(r.severity)}")
+            appendLine("Reading confidence: ${"%.0f".format(r.confidence * 100)}%")
+            appendLine("Based on: ${r.sourcesUsed}")
         }
 
         findViewById<com.parkimed.ai.ui.ModalityGaugesView>(R.id.gauges)

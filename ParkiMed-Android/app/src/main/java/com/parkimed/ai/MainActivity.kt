@@ -64,7 +64,8 @@ class MainActivity : AppCompatActivity() {
                 if (recent.isNotEmpty()) {
                     val r = recent.first()
                     val isOn = r.onOff == "ON"
-                    findViewById<TextView>(R.id.txtState).text = if (isOn) "ON State" else "OFF State"
+                    findViewById<TextView>(R.id.txtState).text =
+                        if (isOn) "Medication is working" else "Medication has worn off"
                     findViewById<TextView>(R.id.txtSeverity).text = String.format(Locale.getDefault(), "%.1f / 5.0", r.severity)
                     findViewById<com.parkimed.ai.ui.SeverityGaugeView>(R.id.gaugeSeverity).setSeverity(r.severity)
                     findViewById<TextView>(R.id.txtLastChecked).text = "Last assessed: " +

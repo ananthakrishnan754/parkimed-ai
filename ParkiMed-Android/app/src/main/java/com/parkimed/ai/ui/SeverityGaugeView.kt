@@ -94,7 +94,7 @@ class SeverityGaugeView @JvmOverloads constructor(
         textPaint.textSize = h * 0.22f
         canvas.drawText("%.1f".format(severity), cx, cy - h * 0.16f, textPaint)
         labelPaint.textSize = h * 0.09f
-        canvas.drawText("SEVERITY / 5", cx, cy - h * 0.02f, labelPaint)
+        canvas.drawText("SCORE / 5", cx, cy - h * 0.02f, labelPaint)
 
         // zone labels
         labelPaint.textSize = h * 0.075f

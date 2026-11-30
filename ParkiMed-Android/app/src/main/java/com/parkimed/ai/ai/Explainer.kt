@@ -15,6 +15,14 @@ object Explainer {
 
     data class Explanation(val why: String, val suggestions: List<String>)
 
+    /** Plain-language severity bands shared across screens. */
+    fun severityBand(sev: Float): String = when {
+        sev < 1.0f -> "very mild or no movement problems"
+        sev < 2.5f -> "mild movement problems"
+        sev < 3.5f -> "moderate movement problems"
+        else -> "noticeably high movement problems"
+    }
+
     fun explain(
         pred: ParkiMedModel.Prediction,
         perModality: FloatArray,
@@ -25,18 +33,21 @@ object Explainer {
         val sev = pred.severity
         val labels = listOf("Voice", "Motion", "Tap", "Spiral")
 
-        // --- why ---
+        // --- why (detailed, plain language) ---
         val why = StringBuilder()
-        why.append(
-            if (pred.onOff == "ON")
-                "The model estimates a ${"%.0f".format(pOn * 100)}% probability that medication is active (ON)"
-            else
-                "The model estimates a ${"%.0f".format((1f - pOn) * 100)}% probability that medication has worn off (OFF)"
-        )
-        if (sev >= 0.05f) {
-            why.append(", with motor severity ${"%.1f".format(sev)} on a 0–5 scale")
+        if (pred.onOff == "ON") {
+            why.append("Right now, your medication appears to be working well — there is a ")
+            why.append("${"%.0f".format(pOn * 100)}% chance it is still active in your body")
+        } else {
+            why.append("Right now, your medication appears to have worn off — there is a ")
+            why.append("${"%.0f".format((1f - pOn) * 100)}% chance it is no longer active in your body")
         }
-        why.append(".")
+        why.append(". The checks found ")
+        why.append(severityBand(sev))
+        why.append(" (score ${"%.1f".format(sev)} out of 5, where 0 means no problems and 5 means severe).")
+        why.append(" The model was ")
+        why.append("${"%.0f".format(pred.confidence * 100)}% confident")
+        why.append(" in this reading because of the quality of the test you just did.")
 
         // Strongest contributing modality present in this run.
         var bestIdx = -1
@@ -47,31 +58,32 @@ object Explainer {
             }
         }
         if (bestIdx >= 0) {
-            val direction = if (bestVal > 0.5f) "ON-like" else "OFF-like"
-            why.append(" The strongest signal came from the ${labels[bestIdx]} test (leaning $direction).")
+            val testNames = listOf("Voice ('ahhh' sound)", "Hand movement", "Finger tapping", "Spiral drawing")
+            why.append(" The clearest signal came from your ${testNames[bestIdx]} test.")
         }
-        why.append(" Modalities not used in this run are gated out and do not affect the result.")
+        why.append(" Any test you did not perform was automatically ignored, so it cannot change this result.")
 
-        // --- suggestions ---
+        // --- suggestions (plain, actionable) ---
         val s = mutableListOf<String>()
         if (pred.onOff == "OFF") {
             if (sev >= 3.5f) {
-                s.add("Severity is high (${sev.let { "%.1f".format(it) }}/5). Consider taking your next scheduled dose or contacting your clinician if symptoms feel unusual.")
+                s.add("Your movement problems are noticeably high right now. This usually means it is close to your next dose time — if the discomfort feels unusual or lasts long, call your doctor.")
             } else {
-                s.add("Mild-to-moderate OFF symptoms detected. If this persists across a few assessments, discuss dose timing with your doctor.")
+                s.add("Your symptoms look ${severityBand(sev)}. If you see this result several times in a row, tell your doctor — your dose timing may need adjusting.")
             }
             if (prefs.doseTime.isNotBlank()) {
-                s.add("Your scheduled dose is at ${prefs.doseTime}. Tracking symptom changes around dose time helps your doctor tune timing.")
+                s.add("Your next dose is usually at ${prefs.doseTime}. Doing this same test 30–60 minutes after taking it shows you and your doctor exactly how well the medicine helps you.")
             }
-            s.add("Re-test in 30–60 minutes to see whether the state changes after medication.")
+            s.add("Try to rest, drink water, and avoid rushing — then re-test in 30–60 minutes to see whether you move back toward \"medication is working\".")
         } else {
-            s.add("Medication appears active. This is a good baseline window — periodic ON-state tests help the model learn your personal baseline.")
+            s.add("This is your \"good window\" — the time when your medicine works best. Testing regularly in this state helps your doctor understand your personal baseline.")
             if (sev >= 2f) {
-                s.add("Some residual symptoms detected even in ON state — worth mentioning at your next check-up.")
+                s.add("Even with the medicine working, some movement problems were detected — mention this at your next check-up; it may mean the dose needs a small review.")
             }
+            s.add("Keep a simple routine: test once during your good window and once before your next dose — the pattern over days is what helps your doctor most.")
         }
         if (sources.contains("demo")) {
-            s.add("Note: this run used built-in demo data, not a live recording.")
+            s.add("This result came from a built-in practice demo, not your own recording — do a live test for a result about you.")
         }
         return Explanation(why.toString().trim(), s)
     }
