@@ -22,22 +22,22 @@
         android:theme="@style/Theme.ParkiMed"
         tools:targetApi="34">
 
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <activity android:name=".tasks.VoiceTaskActivity" />
-        <activity android:name=".tasks.WalkTaskActivity" />
-        <activity android:name=".tasks.TapTaskActivity" />
-        <activity android:name=".tasks.SpiralTaskActivity" />
-        <activity android:name=".ui.ResultsActivity" />
-        <activity android:name=".ui.MedicationActivity" />
-        <activity android:name=".ui.HistoryActivity" />
-        <activity android:name=".ui.SettingsActivity" />
-        <activity android:name=".ui.OnboardingActivity" />
-        <activity android:name=".camera.PillCaptureActivity" />
+        <activity android:name=".tasks.VoiceTaskActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".tasks.WalkTaskActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".tasks.TapTaskActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".tasks.SpiralTaskActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.ResultsActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.MedicationActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.HistoryActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.SettingsActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.OnboardingActivity" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".camera.PillCaptureActivity" android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

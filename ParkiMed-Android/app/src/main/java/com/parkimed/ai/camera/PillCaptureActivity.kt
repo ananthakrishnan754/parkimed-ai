@@ -7,6 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.view.PreviewView
 import com.google.android.material.button.MaterialButton
 import com.parkimed.ai.R
+import com.parkimed.ai.ui.UiKit
 
 /**
  * Pill-intake verification with CameraX.
@@ -25,6 +26,7 @@ class PillCaptureActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_pill_capture)
+        UiKit.applyInsets(findViewById(android.R.id.content))
         findViewById<PreviewView>(R.id.previewView) // camera preview surface
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<MaterialButton>(R.id.btnConfirmPill).setOnClickListener {

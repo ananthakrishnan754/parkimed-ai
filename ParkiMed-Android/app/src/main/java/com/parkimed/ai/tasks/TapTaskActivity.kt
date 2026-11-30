@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.parkimed.ai.R
+import com.parkimed.ai.ui.UiKit
 import com.parkimed.ai.databinding.ActivityTapBinding
 import com.parkimed.ai.features.FeatureExtractor
 import com.parkimed.ai.model.ParkiMedModel
@@ -25,6 +26,7 @@ class TapTaskActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityTapBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        UiKit.applyInsets(findViewById(android.R.id.content))
 
         binding.tapArea.setOnTouchListener { _, event ->
             collector.onTouch(event)

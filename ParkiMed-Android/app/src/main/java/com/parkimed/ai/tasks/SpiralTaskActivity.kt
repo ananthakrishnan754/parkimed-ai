@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.parkimed.ai.R
+import com.parkimed.ai.ui.UiKit
 import com.parkimed.ai.features.FeatureExtractor
 import com.parkimed.ai.model.ParkiMedModel
 import com.parkimed.ai.ui.SpiralDrawView
@@ -22,6 +23,7 @@ class SpiralTaskActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_spiral)
+        UiKit.applyInsets(findViewById(android.R.id.content))
 
         val drawView = findViewById<SpiralDrawView>(R.id.spiralView)
 

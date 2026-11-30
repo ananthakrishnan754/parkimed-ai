@@ -26,6 +26,7 @@ class HistoryActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_history)
+        UiKit.applyInsets(findViewById(android.R.id.content))
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 

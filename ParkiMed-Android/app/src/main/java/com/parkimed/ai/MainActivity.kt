@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.parkimed.ai.data.LocalStore
 import com.parkimed.ai.data.UserPrefs
+import com.parkimed.ai.ui.UiKit
 import com.parkimed.ai.tasks.SpiralTaskActivity
 import com.parkimed.ai.tasks.TapTaskActivity
 import com.parkimed.ai.tasks.VoiceTaskActivity
@@ -42,6 +43,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_main)
+
+        UiKit.applyInsets(findViewById(android.R.id.content))
 
         val txtDate = findViewById<TextView>(R.id.txtDate)
         txtDate.text = SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date()).uppercase(Locale.getDefault())
@@ -76,9 +79,9 @@ class MainActivity : AppCompatActivity() {
                         ContextCompat.getColor(this@MainActivity, if (isOn) R.color.state_on else R.color.state_off)
                     )
                     findViewById<TextView>(R.id.txtStatusDesc).text = if (isOn)
-                        "Motor symptoms controlled. Voice & kinetic tests within healthy thresholds."
+                        "Your movement looks smooth and controlled right now."
                     else
-                        "Motor tremor or bradykinesia elevated. Check medication schedule."
+                        "Movement problems are showing right now — you may be close to your next dose time."
                     findViewById<TextView>(R.id.txtState).setTextColor(
                         ContextCompat.getColor(this@MainActivity, if (isOn) R.color.state_on_dark else R.color.state_off)
                     )

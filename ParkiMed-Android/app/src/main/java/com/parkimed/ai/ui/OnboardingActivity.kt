@@ -14,6 +14,7 @@ class OnboardingActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_onboarding)
+        UiKit.applyInsets(findViewById(android.R.id.content))
 
         findViewById<MaterialButton>(R.id.btnContinue).setOnClickListener {
             val prefs = UserPrefs(this)

@@ -18,6 +18,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        UiKit.applyInsets(findViewById(android.R.id.content))
         prefs = UserPrefs(this)
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }

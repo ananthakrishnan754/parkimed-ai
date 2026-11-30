@@ -22,6 +22,7 @@ class ResultsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_results)
+        UiKit.applyInsets(findViewById(android.R.id.content))
 
         val store = LocalStore(this)
         CoroutineScope(Dispatchers.Main).launch {

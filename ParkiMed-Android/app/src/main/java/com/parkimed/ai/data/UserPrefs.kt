@@ -50,6 +50,15 @@ class UserPrefs(context: Context) {
         get() = sp.getBoolean(KEY_ONBOARDED, false)
         set(v) = sp.edit().putBoolean(KEY_ONBOARDED, v).apply()
 
+    /** Dose reminder alarm times as "HH:MM" strings. */
+    fun getAlarms(): Set<String> {
+        val stored = sp.getStringSet(KEY_ALARMS, null)
+        return stored ?: setOf(doseTime.ifBlank { "08:00" })
+    }
+
+    fun setAlarms(alarms: Set<String>) =
+        sp.edit().putStringSet(KEY_ALARMS, alarms).apply()
+
     val hasApiKey: Boolean get() = apiKey.isNotBlank()
     val profileSummary: String
         get() = buildString {
@@ -80,5 +89,6 @@ class UserPrefs(context: Context) {
         private const val KEY_DOSE = "medication_dose"
         private const val KEY_DOSE_TIME = "dose_time"
         private const val KEY_ONBOARDED = "onboarding_done"
+        private const val KEY_ALARMS = "dose_alarm_times"
     }
 }

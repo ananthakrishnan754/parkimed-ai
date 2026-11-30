@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.parkimed.ai.BuildConfig
 import com.parkimed.ai.R
+import com.parkimed.ai.ui.UiKit
 import com.parkimed.ai.databinding.ActivityTaskBinding
 import com.parkimed.ai.features.FeatureExtractor
 import com.parkimed.ai.model.ParkiMedModel
@@ -39,6 +40,7 @@ class VoiceTaskActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityTaskBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        UiKit.applyInsets(findViewById(android.R.id.content))
         binding.taskTitle.text = "Voice Test"
         binding.taskHint.text = "Hold the phone 15 cm from your mouth.\n" +
                 "Say a sustained 'AHHH...' for 3 seconds."

@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.parkimed.ai.R
+import com.parkimed.ai.ui.UiKit
 import com.parkimed.ai.databinding.ActivityTaskBinding
 import com.parkimed.ai.features.FeatureExtractor
 import com.parkimed.ai.model.ParkiMedModel
@@ -27,6 +28,7 @@ class WalkTaskActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityTaskBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        UiKit.applyInsets(findViewById(android.R.id.content))
         binding.taskTitle.text = "Movement Test"
         binding.taskHint.text = "Hold the phone in your palm.\n" +
                 "Walk in place for 10 seconds (production: 30s)."
