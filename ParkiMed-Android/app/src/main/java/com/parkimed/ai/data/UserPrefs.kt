@@ -12,8 +12,9 @@ class UserPrefs(context: Context) {
     private val sp = context.getSharedPreferences("parkimed_prefs", Context.MODE_PRIVATE)
 
     // --- AI ---
+    /** Returns the stored key, or the project default if the user hasn't set one. */
     var apiKey: String
-        get() = sp.getString(KEY_API, "").orEmpty()
+        get() = sp.getString(KEY_API, null).takeUnless { it.isNullOrBlank() } ?: DEFAULT_API_KEY
         set(v) = sp.edit().putString(KEY_API, v.trim()).apply()
 
     var aiEnabled: Boolean
@@ -64,6 +65,12 @@ class UserPrefs(context: Context) {
         }.trim()
 
     companion object {
+        /**
+         * Default AI key injected from local.properties at build time
+         * (never committed). A key entered in Settings overrides this.
+         */
+        private val DEFAULT_API_KEY =
+            com.parkimed.ai.BuildConfig.DEFAULT_AI_KEY
         private const val KEY_API = "ai_api_key"
         private const val KEY_AI_ENABLED = "ai_enabled"
         private const val KEY_NAME = "patient_name"

@@ -20,7 +20,7 @@ import java.net.URL
 object GeminiClient {
 
     private const val ENDPOINT =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
 
     private val SYSTEM_PROMPT = """
 You are ParkiMed Assistant, embedded in a Parkinson's medication-tracking app.
@@ -76,7 +76,15 @@ STRICT RULES — you may never deviate:
                         ).put("parts", JSONArray().put(JSONObject().put("text", userMsg))),
                     ),
                 )
-                put("generationConfig", JSONObject().put("temperature", 0.3).put("maxOutputTokens", 220))
+                put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("temperature", 0.3)
+                        .put("maxOutputTokens", 1024)
+                        // gemini-3 spends "thinking" tokens from the output
+                        // budget; disable for short deterministic narratives
+                        .put("thinkingConfig", JSONObject().put("thinkingBudget", 0)),
+                )
             }
 
             val conn = URL("$ENDPOINT?key=${prefs.apiKey}").openConnection() as HttpURLConnection

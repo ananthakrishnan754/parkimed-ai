@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -25,6 +27,19 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Default AI key injected from local.properties (git-ignored).
+        // A key entered in the app's Settings overrides this at runtime.
+        val localProps = Properties()
+        val localPropsFile = rootProject.file("local.properties")
+        if (localPropsFile.exists()) {
+            localPropsFile.inputStream().use { stream -> localProps.load(stream) }
+        }
+        buildConfigField(
+            "String",
+            "DEFAULT_AI_KEY",
+            "\"${localProps.getProperty("PARKIMED_AI_KEY") ?: ""}\"",
+        )
     }
 
     androidResources {
