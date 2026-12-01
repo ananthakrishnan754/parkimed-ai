@@ -172,10 +172,17 @@ back to the built-in explanation — **the app never breaks because of this**.
 
 ## 8. Medication & Reminders
 
-- **Medication screen** → **Set**: creates a daily reminder at your profile's
-  dose time (default 08:00). You'll get a notification each day.
-- **Log pill intake (Open)** → opens the camera to photograph your dose.
-  *(Photo-based verification is a work-in-progress feature.)*
+- **Reminder times** — add as many daily dose alarms as you need
+  (**+ Add reminder time** → clock picker) and remove any of them (trash icon).
+  Each one rings a daily notification, even when the app is closed.
+- **Log pill intake (Open)** — the camera opens and waits for you to show your
+  hand with the pill. When your **hand is detected** (on-device AI, no photo is
+  saved or uploaded), "Confirm Taken" unlocks — tap it and the intake is
+  logged with date and time.
+- Your **week adherence** then appears in the header
+  (e.g. "med 12 · 43% week" = 3 of 7 daily doses logged).
+  *Note: the check verifies a hand at the intake moment — it does not identify
+  the pill itself; identifying pills would require a custom-trained detector.*
 
 ---
 
