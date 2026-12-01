@@ -4,9 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.RoomDatabase
 
-@Database(entities = [AssessmentRecord::class], version = 1, exportSchema = false)
+@Database(entities = [AssessmentRecord::class, PillLog::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun assessmentDao(): AssessmentDao
+    abstract fun pillLogDao(): PillLogDao
 }
 
 /**
@@ -18,6 +19,20 @@ class LocalStore(context: Context) {
 
     suspend fun save(record: AssessmentRecord) = dao.insert(record)
     suspend fun recent(limit: Int) = dao.recent(limit)
+    private val pillDao = AppDatabaseProvider.get(context).pillLogDao()
+
+    suspend fun logPill(handVerified: Boolean) =
+        pillDao.insert(PillLog(timestamp = System.currentTimeMillis(), handVerified = handVerified))
+    suspend fun pillLogs(): List<PillLog> = pillDao.all()
+    suspend fun pillCountSince(since: Long): Int = pillDao.countSince(since)
+
+    /** Adherence over the last [days] days: doses logged / doses expected (1/day). */
+    suspend fun adherencePercent(days: Int = 7): Int {
+        val since = System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
+        val taken = pillCountSince(since)
+        return ((taken.toFloat() / days) * 100).toInt().coerceIn(0, 100)
+    }
+
     suspend fun history() = dao.all()
     suspend fun markPosted(id: Long) = dao.markPosted(id)
 

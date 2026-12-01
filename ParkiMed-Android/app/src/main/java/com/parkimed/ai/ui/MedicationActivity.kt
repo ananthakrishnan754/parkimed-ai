@@ -17,6 +17,9 @@ import com.parkimed.ai.R
 import com.parkimed.ai.data.UserPrefs
 import java.util.Calendar
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Medication schedule: user-managed daily dose reminders. Each reminder time
@@ -67,6 +70,20 @@ class MedicationActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.btnLogPill).setOnClickListener {
             startActivity(Intent(this, com.parkimed.ai.camera.PillCaptureActivity::class.java))
+        }
+
+        // Real adherence from logged pill intakes (last 7 days).
+        CoroutineScope(Dispatchers.Main).launch {
+            val pct = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                com.parkimed.ai.data.LocalStore(this@MedicationActivity).adherencePercent(7)
+            }
+            val title = findViewById<TextView>(R.id.txtMedTitle)
+            title.text = buildString {
+                val med = prefs.medicationName.ifBlank { "Medicine" }
+                append(med)
+                if (prefs.medicationDose.isNotBlank()) append(" ${prefs.medicationDose}")
+                append(" · $pct% week")
+            }
         }
 
         val alarms = prefs.getAlarms()
