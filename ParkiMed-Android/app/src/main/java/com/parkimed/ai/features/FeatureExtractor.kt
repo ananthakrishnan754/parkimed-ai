@@ -141,7 +141,11 @@ object FeatureExtractor {
         out[9] = radii.stddev() / (radii.average().toFloat() + 1e-6f)
         out[10] = n.toFloat()
         out[11] = acos(maxOf(-1.0, minOf(1.0, (x.max() - cx).toDouble() / (radii.max() + 1e-6f).toDouble()))).toFloat()
-        out[12] = atan2(y[n - 1] - cy, x[n - 1] - cx).toFloat()
+        // s12: direction of the LAST SEGMENT (Python training semantics:
+        // np.angle(d[-1,0] + 1j*d[-1,1])), not the last point's position angle.
+        val lastDx = x[n - 1] - x[n - 2]
+        val lastDy = y[n - 1] - y[n - 2]
+        out[12] = atan2(lastDy.toDouble(), lastDx.toDouble()).toFloat()
         out[13] = total
         out[14] = y.average().toFloat()
         return out
@@ -267,7 +271,21 @@ object FeatureExtractor {
             }
             if (frames.size < 8) return Result()
             val periods = frames.map { it.period }
-            val amps = frames.map { it.amp.toDouble() }
+
+            // MDVP shimmer/APQ are PER-PERIOD metrics (Praat measures amplitude
+            // once per period). A 20 ms hop samples random waveform phases and
+            // inflated APQ above every healthy UCI row, so the amplitude track
+            // is rebuilt period-locked (window = 1 period, RMS).
+            val t0Int = t0.toInt().coerceAtLeast(MIN_LAG)
+            val amps = mutableListOf<Double>()
+            var off = 0
+            while (off + t0Int <= audio.size) {
+                var s = 0.0
+                for (k in off until off + t0Int) s += audio[k].toDouble() * audio[k]
+                amps.add(sqrt(s / t0Int))
+                off += t0Int
+            }
+            if (amps.size < 8) return Result()
 
             val fo = periods.map { sr / it }.average().toFloat()
             val fhi = periods.map { sr / it }.max().toFloat()
@@ -293,10 +311,14 @@ object FeatureExtractor {
             val dda = 3f * apq3
 
             // Harmonics-to-noise via the per-frame autocorrelation harmonic score
-            // (already computed in pass 2): periodic (healthy) signal keeps
-            // energy at T0, 2*T0, 3*T0; noisy recordings do not.
+            // (computed in pass 2). The raw value reads ~5 dB low against the
+            // clinical Praat values in UCI because of smartphone-mic noise, so
+            // a fixed calibration offset aligns the on-device scale with the
+            // training distribution.
             val hnr = frames.map { 10.0 * log10(it.h.toDouble() / (1.0 - it.h.toDouble())) }
-                .average().toFloat().coerceIn(0f, 40f)
+                .average().toFloat()
+                .plus(5f)
+                .coerceIn(0f, 40f)
             val nhr = (1.0 / (1.0 + 10.0.pow(hnr / 10.0))).toFloat().coerceIn(0f, 1f)
 
             return Result(

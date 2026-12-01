@@ -37,12 +37,15 @@ class SpiralDrawView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
-        // template spiral centered on the view
+        // template spiral centered on the view.
+        // Geometry matches the Parkinson's-Drawings training set: a 3.72-turn
+        // Archimedean spiral whose final segment points +x (tan θ = −θ), so a
+        // faithful trace lands inside the healthy feature distribution.
         val cx = width / 2f; val cy = height / 2f
         val radius = minOf(width, height) * 0.30f
         val guidePath = android.graphics.Path()
-        val turns = 2.5f
-        val pointsGuide = 200
+        val turns = 3.723f
+        val pointsGuide = 300
         for (i in 0..pointsGuide) {
             val t = turns * 2f * Math.PI * i / pointsGuide
             val r = radius * (i.toFloat() / pointsGuide)
