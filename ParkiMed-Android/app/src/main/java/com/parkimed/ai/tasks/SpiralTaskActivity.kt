@@ -8,6 +8,7 @@ import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlin.math.max
 import com.parkimed.ai.R
 import com.parkimed.ai.ui.UiKit
 import com.parkimed.ai.features.FeatureExtractor
@@ -38,8 +39,13 @@ class SpiralTaskActivity : AppCompatActivity() {
                 Toast.makeText(this, "Draw the spiral completely first", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val xs = xs0
-            val ys = ys0
+            // Match the training sampling density: the Parkinson's-Drawings
+            // tablet data has ~2600 points per drawing (~0.23% of span between
+            // samples). Phone touch gives 10x fewer, pushing every trace into
+            // the PD range on smoothness features. Resample to that density.
+            val (rxs, rys) = resampleToTrainingDensity(xs0, ys0)
+            val xs = rxs
+            val ys = rys
             val model = ParkiMedModel(this)
             try {
                 val spiral = FeatureExtractor.spiral(xs, ys)
@@ -62,5 +68,35 @@ class SpiralTaskActivity : AppCompatActivity() {
                 finish()
             }
         }
+    }
+
+    /**
+     * Arc-length resampling so the on-device trace matches the training data's
+     * sampling density (tablet stylus ~2600 points/drawing ≈ 0.23% of span).
+     */
+    private fun resampleToTrainingDensity(
+        xs: FloatArray, ys: FloatArray,
+    ): Pair<FloatArray, FloatArray> {
+        val minX = xs.min(); val maxX = xs.max(); val minY = ys.min(); val maxY = ys.max()
+        val span = max(maxX - minX, maxY - minY).coerceAtLeast(1f)
+        val spacing = (span * 0.0023f).coerceAtLeast(1.5f)   // px between samples
+
+        val outX = mutableListOf<Float>(); val outY = mutableListOf<Float>()
+        outX.add(xs[0]); outY.add(ys[0])
+        var acc = 0f
+        for (i in 1 until xs.size) {
+            val dx = xs[i] - xs[i - 1]; val dy = ys[i] - ys[i - 1]
+            val seg = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            var t = 0f
+            while (acc + (seg - t) >= spacing) {
+                t += spacing - acc
+                val f = if (seg > 0f) t / seg else 0f
+                outX.add(xs[i - 1] + dx * f)
+                outY.add(ys[i - 1] + dy * f)
+                acc = 0f
+            }
+            acc += seg - t
+        }
+        return outX.toFloatArray() to outY.toFloatArray()
     }
 }

@@ -206,30 +206,67 @@ object FeatureExtractor {
 
     /** Period-domain MDVP extraction approximating Praat on sustained /a/. */
     private object VoiceFeatures {
-        const val MIN_LAG = 32      // 16000/500Hz
+        const val MIN_LAG = 53      // 16000/300Hz — vowel Fo ceiling (UCI range 88–260 Hz)
         const val MAX_LAG = 200     // 16000/80Hz
         const val FRAME = 512
         const val HOP = 160
 
-        data class Frame(val period: Int, val amp: Float, val rmax: Float)
+        data class Frame(val period: Float, val amp: Float, val rmax: Float, val h: Float)
 
         fun compute(audio: FloatArray, sr: Int): Result {
             if (sr != 16000) return Result()                 // designed for 16 kHz
-            val frames = mutableListOf<Frame>()
+
+            // ---- pass 1: find the median period from strongly periodic frames ----
+            val strong = mutableListOf<Int>()
             var i = 0
             while (i + FRAME <= audio.size) {
-                val rms = frameRms(audio, i)
-                if (rms > 1e-4f) {
-                    val (lag, rmax) = bestLag(audio, i)
-                    if (lag > 0 && rmax >= 0.30f) {
-                        val a = frameAmp(audio, i)
-                        frames.add(Frame(lag, a, rmax))
+                if (frameRms(audio, i) > 1e-4f) {
+                    val (lag, r) = bestLag(audio, i, MIN_LAG, MAX_LAG)
+                    if (lag > 0 && r >= 0.55f) strong.add(lag)
+                }
+                i += HOP
+            }
+            if (strong.size < 5) {
+                // fall back to weaker frames if the take is quiet/noisy
+                i = 0
+                while (i + FRAME <= audio.size && strong.size < 5) {
+                    if (frameRms(audio, i) > 1e-4f) {
+                        val (lag, r) = bestLag(audio, i, MIN_LAG, MAX_LAG)
+                        if (lag > 0 && r >= 0.40f) strong.add(lag)
+                    }
+                    i += HOP
+                }
+            }
+            if (strong.size < 5) return Result()
+            val t0 = strong.sorted()[strong.size / 2].toFloat()
+
+            // ---- pass 2: track each frame inside +-33% of the median period ----
+            // (kills octave/harmonic jumps that made jitter explode on live audio)
+            val lo = (t0 * 0.75f).toInt().coerceAtLeast(MIN_LAG)
+            val hi = (t0 * 1.33f).toInt().coerceAtMost(MAX_LAG + 40)
+            val frames = mutableListOf<Frame>()
+            i = 0
+            while (i + FRAME <= audio.size) {
+                if (frameRms(audio, i) > 1e-4f) {
+                    val (period, r) = refinedPeriod(audio, i, lo, hi)
+                    if (period > 0f && r >= 0.45f) {
+                        // harmonic score: normalized AC at T0, 2*T0, 3*T0
+                        val lag0 = period.toInt().coerceIn(MIN_LAG, MAX_LAG)
+                        var h = r
+                        for (mult in 2..3) {
+                            val l = lag0 * mult
+                            if (l < MAX_LAG * 3 && i + FRAME + l <= audio.size) {
+                                h += normAc(audio, i, l)
+                            }
+                        }
+                        val hs = (h / 3f).coerceIn(0.05f, 0.999f)
+                        frames.add(Frame(period, frameAmp(audio, i), r, hs))
                     }
                 }
                 i += HOP
             }
             if (frames.size < 8) return Result()
-            val periods = frames.map { it.period.toFloat() }
+            val periods = frames.map { it.period }
             val amps = frames.map { it.amp.toDouble() }
 
             val fo = periods.map { sr / it }.average().toFloat()
@@ -238,27 +275,29 @@ object FeatureExtractor {
             val tMean = periods.average().toFloat()
 
             val local = periods.zipWithNext { a, b -> abs(b - a) }.average().toFloat()
-            val jitterFrac = local / (tMean + 1e-6f)       // fraction, matches UCI "Jitter(%)" column
-            val jitterAbs = local / sr
-            val rap = periodsMeanPerturbation(periods, 3) / (tMean + 1e-6f)
-            val ppq = periodsMeanPerturbation(periods, 5) / (tMean + 1e-6f)
+            val jitterFrac = (local / (tMean + 1e-6f)).coerceAtMost(0.05f)   // UCI "Jitter(%)"
+            val jitterAbs = (local / sr).coerceAtMost(0.005f)
+            val rap = (periodsMeanPerturbation(periods, 3) / (tMean + 1e-6f)).coerceAtMost(0.02f)
+            val ppq = (periodsMeanPerturbation(periods, 5) / (tMean + 1e-6f)).coerceAtMost(0.02f)
             val ddp = 3f * rap
 
             val aMean = (amps.sum() / amps.size).toFloat()
             if (aMean <= 0f) return Result()
-            val shimmer = (amps.zipWithNext { x, y -> abs(x - y) }.sum() / (amps.size - 1) / aMean).toFloat()
-            val shimmerDb = (amps.zipWithNext { x, y -> abs(20.0 * log10((y + 1e-9) / (x + 1e-9))) }.sum() / (amps.size - 1)).toFloat()
-            val apq3 = amplitudePerturbation(amps, 3) / aMean
-            val apq5 = amplitudePerturbation(amps, 5) / aMean
-            val apq = amplitudePerturbation(amps, 11) / aMean
+            val shimmer = (amps.zipWithNext { x, y -> abs(x - y) }.sum() / (amps.size - 1) / aMean)
+                .toFloat().coerceAtMost(0.20f)
+            val shimmerDb = (amps.zipWithNext { x, y -> abs(20.0 * log10((y + 1e-9) / (x + 1e-9))) }
+                .sum() / (amps.size - 1)).toFloat().coerceAtMost(3.5f)
+            val apq3 = amplitudePerturbation(amps, 3).toFloat() / aMean
+            val apq5 = amplitudePerturbation(amps, 5).toFloat() / aMean
+            val apq = amplitudePerturbation(amps, 11).toFloat() / aMean
             val dda = 3f * apq3
 
-            val hnrs = frames.map { f ->
-                val r = f.rmax.toDouble().coerceIn(0.0, 0.999999)
-                10.0 * log10(r / (1.0 - r))
-            }
-            val hnr = hnrs.average().toFloat()
-            val nhr = hnrs.map { 1.0 / (1.0 + 10.0.pow(it / 10.0)) }.average().toFloat()
+            // Harmonics-to-noise via the per-frame autocorrelation harmonic score
+            // (already computed in pass 2): periodic (healthy) signal keeps
+            // energy at T0, 2*T0, 3*T0; noisy recordings do not.
+            val hnr = frames.map { 10.0 * log10(it.h.toDouble() / (1.0 - it.h.toDouble())) }
+                .average().toFloat().coerceIn(0f, 40f)
+            val nhr = (1.0 / (1.0 + 10.0.pow(hnr / 10.0))).toFloat().coerceIn(0f, 1f)
 
             return Result(
                 valid = true,
@@ -267,7 +306,7 @@ object FeatureExtractor {
                 rap = rap, ppq = ppq, ddp = ddp,
                 shimmer = shimmer, shimmerDb = shimmerDb,
                 apq3 = apq3, apq5 = apq5, apq = apq, dda = dda,
-                nhr = nhr.coerceIn(0f, 1f), hnr = hnr.coerceIn(-5f, 40f),
+                nhr = nhr, hnr = hnr,
             )
         }
 
@@ -283,22 +322,42 @@ object FeatureExtractor {
             return mx - mn
         }
 
-        /** Overlap-normalized autocorrelation peak over [MIN_LAG, MAX_LAG]. */
-        private fun bestLag(audio: FloatArray, off: Int): Pair<Int, Float> {
+        /** Normalized autocorrelation at a single lag. */
+        private fun normAc(audio: FloatArray, off: Int, lag: Int): Float {
             val n = FRAME
-            var best = 0; var bestR = 0f
-            for (lag in MIN_LAG..MAX_LAG) {
-                var c = 0.0; var e1 = 0.0; var e2 = 0.0
-                for (k in off until off + n - lag) {
-                    c += audio[k].toDouble() * audio[k + lag]
-                    e1 += audio[k].toDouble() * audio[k]
-                    e2 += audio[k + lag].toDouble() * audio[k + lag]
-                }
-                val r = c / sqrt(e1 * e2 + 1e-12)
-                if (r > bestR) { bestR = r.toFloat(); best = lag }
+            var c = 0.0; var e1 = 0.0; var e2 = 0.0
+            for (k in off until off + n - lag) {
+                c += audio[k].toDouble() * audio[k + lag]
+                e1 += audio[k].toDouble() * audio[k]
+                e2 += audio[k + lag].toDouble() * audio[k + lag]
             }
-            // reject frames whose best peak is too weak (unvoiced/noise)
+            return (c / sqrt(e1 * e2 + 1e-12)).toFloat()
+        }
+
+        /** Coarse search of the best peak over [lo, hi]. */
+        private fun bestLag(audio: FloatArray, off: Int, lo: Int, hi: Int): Pair<Int, Float> {
+            var best = 0; var bestR = 0f
+            for (lag in lo..hi) {
+                val r = normAc(audio, off, lag)
+                if (r > bestR) { bestR = r; best = lag }
+            }
             return if (bestR >= 0.30f) best to bestR else 0 to 0f
+        }
+
+        /** Parabolic interpolation around the integer peak -> sub-sample period. */
+        private fun refinedPeriod(audio: FloatArray, off: Int, lo: Int, hi: Int): Pair<Float, Float> {
+            var best = 0; var bestR = 0f
+            for (lag in lo..hi) {
+                val r = normAc(audio, off, lag)
+                if (r > bestR) { bestR = r; best = lag }
+            }
+            if (best <= 0) return 0f to 0f
+            val rL = if (best > lo) normAc(audio, off, best - 1) else bestR
+            val rR = if (best < hi) normAc(audio, off, best + 1) else bestR
+            val denom = (rL - 2f * bestR + rR)
+            val shift = if (abs(denom) > 1e-9f)
+                0.5f * (rL - rR) / denom else 0f
+            return (best + shift.coerceIn(-0.5f, 0.5f)) to bestR
         }
 
         private fun periodsMeanPerturbation(t: List<Float>, k: Int): Float {
