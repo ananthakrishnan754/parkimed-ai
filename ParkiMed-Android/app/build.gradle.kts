@@ -28,6 +28,11 @@ android {
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        ndk {
+            // students' phones are all 64-bit ARM; keeps the APK small
+            abiFilters += listOf("arm64-v8a")
+        }
+
         // Default AI key injected from local.properties (git-ignored).
         // A key entered in the app's Settings overrides this at runtime.
         val localProps = Properties()
