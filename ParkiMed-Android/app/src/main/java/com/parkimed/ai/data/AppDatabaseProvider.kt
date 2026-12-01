@@ -19,6 +19,14 @@ object AppDatabaseProvider {
         }
     }
 
+    private val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE pill_logs ADD COLUMN pillVerified INTEGER NOT NULL DEFAULT 0"
+            )
+        }
+    }
+
     fun get(context: Context): AppDatabase =
         instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
@@ -26,7 +34,7 @@ object AppDatabaseProvider {
                 AppDatabase::class.java,
                 "parkimed.db"
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
         }

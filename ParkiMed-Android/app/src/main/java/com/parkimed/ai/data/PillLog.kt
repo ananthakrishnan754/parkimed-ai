@@ -6,12 +6,13 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 
-/** One confirmed pill intake (camera hand-check + user confirm). */
+/** One confirmed pill intake (camera vision checks + user confirm). */
 @Entity(tableName = "pill_logs")
 data class PillLog(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val timestamp: Long,
     val handVerified: Boolean,   // MediaPipe hand detected in frame
+    val pillVerified: Boolean,   // YOLO pill stable across frames
 )
 
 @Dao

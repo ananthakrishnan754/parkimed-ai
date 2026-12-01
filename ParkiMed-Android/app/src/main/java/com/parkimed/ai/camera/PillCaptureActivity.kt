@@ -51,7 +51,11 @@ class PillCaptureActivity : AppCompatActivity() {
     private var pillDetector: PillDetector? = null
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private var handSeen = false
-    private var pillSeen = false
+    private val pillHistory = ArrayDeque<Boolean>()   // last 5 frames' pill verdicts
+
+    /** Pill must appear in >=3 of the last 5 analysed frames to count — kills one-off false positives. */
+    private fun pillStable(): Boolean =
+        pillHistory.count { it } >= 3
 
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -70,8 +74,9 @@ class PillCaptureActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 
         findViewById<MaterialButton>(R.id.btnConfirmPill).setOnClickListener {
+            val stable = synchronized(pillHistory) { pillStable() }
             CoroutineScope(Dispatchers.IO).launch {
-                localStore.logPill(handVerified = handSeen || pillSeen)
+                localStore.logPill(handVerified = handSeen, pillVerified = stable)
             }
             Toast.makeText(this, "Pill intake logged ✓", Toast.LENGTH_SHORT).show()
             finish()
@@ -140,10 +145,18 @@ class PillCaptureActivity : AppCompatActivity() {
 
         var pillFound = false
         try {
-            val dets = pillDetector?.detect(bitmap)
-            pillFound = dets != null && dets.isNotEmpty()
-            if (pillFound) pillSeen = true
+            val dets = pillDetector?.detect(bitmap, confThresh = 0.5f)
+            // size sanity: a real close-up pill occupies 1.5%–80% of the frame
+            val frameArea = bitmap.width.toFloat() * bitmap.height
+            pillFound = dets.orEmpty().any {
+                val a = (it.w - it.cx) * (it.h - it.cy)
+                a > 0.015f * frameArea && a < 0.80f * frameArea
+            }
         } catch (_: Throwable) {
+        }
+        synchronized(pillHistory) {
+            pillHistory.addLast(pillFound)
+            while (pillHistory.size > 5) pillHistory.removeFirst()
         }
 
         var handFound = false
@@ -159,17 +172,22 @@ class PillCaptureActivity : AppCompatActivity() {
         runOnUiThread { updateUi(pillFound, handFound) }
     }
 
-    private fun updateUi(pill: Boolean, hand: Boolean) {
+    private fun updateUi(pillNow: Boolean, hand: Boolean) {
         val status = findViewById<TextView>(R.id.txtHandStatus)
         val btn = findViewById<MaterialButton>(R.id.btnConfirmPill)
+        val stable = synchronized(pillHistory) { pillStable() }
         when {
-            pill -> status.text = "Pill detected ✓ — take it, then confirm"
-            hand -> status.text = "Hand detected — confirm only after taking the pill"
+            stable -> status.text = "Pill detected ✓ — take it, then confirm"
+            pillNow -> status.text = "Pill flash — hold it steady for a second"
+            hand -> status.text = "Hand detected — show the pill in your hand"
             else -> status.text = "Show your hand with the pill"
         }
-        if (pill || hand || pillSeen || handSeen) {
+        if (stable || handSeen) {
             btn.isEnabled = true
             btn.alpha = 1f
+        } else {
+            btn.isEnabled = false
+            btn.alpha = 0.4f
         }
     }
 
