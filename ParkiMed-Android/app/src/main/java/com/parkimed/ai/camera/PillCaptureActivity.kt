@@ -48,8 +48,10 @@ class PillCaptureActivity : AppCompatActivity() {
 
     private lateinit var localStore: LocalStore
     private var landmarker: HandLandmarker? = null
+    private var pillDetector: PillDetector? = null
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private var handSeen = false
+    private var pillSeen = false
 
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -69,7 +71,7 @@ class PillCaptureActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.btnConfirmPill).setOnClickListener {
             CoroutineScope(Dispatchers.IO).launch {
-                localStore.logPill(handVerified = handSeen)
+                localStore.logPill(handVerified = handSeen || pillSeen)
             }
             Toast.makeText(this, "Pill intake logged ✓", Toast.LENGTH_SHORT).show()
             finish()
@@ -102,7 +104,7 @@ class PillCaptureActivity : AppCompatActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    /** MediaPipe hand detection per frame (IMAGE mode, cheap on 1 frame in flight). */
+    /** Per-frame: YOLO pill detection + MediaPipe hand detection. */
     private fun analyzeFrame(image: ImageProxy) {
         if (landmarker == null) {
             synchronized(this) {
@@ -123,32 +125,51 @@ class PillCaptureActivity : AppCompatActivity() {
                 }
             }
         }
+        if (pillDetector == null) {
+            synchronized(this) {
+                if (pillDetector == null) {
+                    pillDetector = try {
+                        PillDetector(this)
+                    } catch (t: Throwable) {
+                        null
+                    }
+                }
+            }
+        }
         val bitmap = image.toBitmap() ?: run { image.close(); return }
-        val mpImage: MPImage = BitmapImageBuilder(bitmap).build()
-        val result = try {
-            landmarker?.detect(mpImage)
-        } catch (t: Throwable) {
-            null
+
+        var pillFound = false
+        try {
+            val dets = pillDetector?.detect(bitmap)
+            pillFound = dets != null && dets.isNotEmpty()
+            if (pillFound) pillSeen = true
+        } catch (_: Throwable) {
         }
-        val detected = try {
-            result != null && result.landmarks().isNotEmpty()
-        } catch (t: Throwable) {
-            false
+
+        var handFound = false
+        try {
+            val mpImage: MPImage = BitmapImageBuilder(bitmap).build()
+            val result = landmarker?.detect(mpImage)
+            handFound = result != null && result.landmarks().isNotEmpty()
+            if (handFound) handSeen = true
+        } catch (_: Throwable) {
         }
-        if (detected) handSeen = true
+
         image.close()
-        runOnUiThread { updateUi(detected) }
+        runOnUiThread { updateUi(pillFound, handFound) }
     }
 
-    private fun updateUi(detected: Boolean) {
+    private fun updateUi(pill: Boolean, hand: Boolean) {
         val status = findViewById<TextView>(R.id.txtHandStatus)
         val btn = findViewById<MaterialButton>(R.id.btnConfirmPill)
-        if (detected || handSeen) {
-            status.text = "Hand detected ✓ — take your pill, then confirm"
+        when {
+            pill -> status.text = "Pill detected ✓ — take it, then confirm"
+            hand -> status.text = "Hand detected — confirm only after taking the pill"
+            else -> status.text = "Show your hand with the pill"
+        }
+        if (pill || hand || pillSeen || handSeen) {
             btn.isEnabled = true
             btn.alpha = 1f
-        } else {
-            status.text = "Show your hand with the pill"
         }
     }
 
@@ -183,6 +204,10 @@ class PillCaptureActivity : AppCompatActivity() {
         super.onDestroy()
         try {
             landmarker?.close()
+        } catch (_: Throwable) {
+        }
+        try {
+            pillDetector?.close()
         } catch (_: Throwable) {
         }
         analysisExecutor.shutdown()
