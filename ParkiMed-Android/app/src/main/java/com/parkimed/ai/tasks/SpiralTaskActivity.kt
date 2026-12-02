@@ -46,10 +46,13 @@ class SpiralTaskActivity : AppCompatActivity() {
             val (rxs, rys) = resampleToTrainingDensity(xs0, ys0)
             val xs = rxs
             val ys = rys
+            android.util.Log.i("SpiralDebug", "n=${xs.size} span=${max(xs.max() - xs.min(), ys.max() - ys.min())}")
             val model = ParkiMedModel(this)
             try {
                 val spiral = FeatureExtractor.spiral(xs, ys)
+                android.util.Log.i("SpiralDebug", "feat " + spiral.joinToString(",") { "%.5g".format(it) })
                 val pred = model.predict(FloatArray(39), FloatArray(36), FloatArray(20), spiral)
+                android.util.Log.i("SpiralDebug", "=> ${pred.onOff} pOn=${pred.pOn} sev=${pred.severity}")
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                     com.parkimed.ai.data.LocalStore(this@SpiralTaskActivity)
                         .record(pred, "spiral", floatArrayOf(0.5f, 0.5f, 0.5f, pred.pOn))

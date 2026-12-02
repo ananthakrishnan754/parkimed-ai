@@ -28,18 +28,21 @@ android {
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        ndk {
-            // students' phones are all 64-bit ARM; keeps the APK small
-            abiFilters += listOf("arm64-v8a")
-        }
-
-        // Default AI key injected from local.properties (git-ignored).
-        // A key entered in the app's Settings overrides this at runtime.
         val localProps = Properties()
         val localPropsFile = rootProject.file("local.properties")
         if (localPropsFile.exists()) {
             localPropsFile.inputStream().use { stream -> localProps.load(stream) }
         }
+
+        ndk {
+            // phone builds target arm64 (small APK); local.properties may add
+            // "PARKIMED_ABIS=x86_64" for emulator testing
+            abiFilters += (localProps.getProperty("PARKIMED_ABIS") ?: "arm64-v8a")
+                .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        }
+
+        // Default AI key injected from local.properties (git-ignored).
+        // A key entered in the app's Settings overrides this at runtime.
         buildConfigField(
             "String",
             "DEFAULT_AI_KEY",

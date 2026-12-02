@@ -138,9 +138,9 @@
                         android:id="@+id/txtState"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="ON State"
-                        android:textColor="#065F46"
-                        android:textSize="30sp"
+                        android:text="No check yet"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="26sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -158,7 +158,7 @@
                         android:id="@+id/txtSeverity"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="1.1 / 5.0"
+                        android:text="— / 5.0"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />

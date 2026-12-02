@@ -123,10 +123,12 @@ object FeatureExtractor {
     fun spiral(pathX: FloatArray, pathY: FloatArray): FloatArray {
         if (pathX.size < 10) return FloatArray(15)
         val n = pathX.size
-        val minX = pathX.min(); val minY = pathY.min()
-        val span = max(pathX.max() - minX, pathY.max() - minY) + 1e-6f
+        // Normalize by the X-SPAN (matches the training build: healthy xspan
+        // is exactly 1.0 for every row), not by the max span.
+        val minX = pathX.min(); val maxX = pathX.max()
+        val span = (maxX - minX) + 1e-6f
         val x = FloatArray(n) { (pathX[it] - minX) / span }
-        val y = FloatArray(n) { (pathY[it] - minY) / span }
+        val y = FloatArray(n) { (pathY[it] - pathY.min()) / span }
         val seg = FloatArray(n - 1) { i -> hypot(x[i + 1] - x[i], y[i + 1] - y[i]) }
         val total = seg.sum()
         val cx = x.average().toFloat(); val cy = y.average().toFloat()
@@ -140,7 +142,14 @@ object FeatureExtractor {
         out[7] = x.max() - x.min(); out[8] = y.max() - y.min()
         out[9] = radii.stddev() / (radii.average().toFloat() + 1e-6f)
         out[10] = n.toFloat()
-        out[11] = acos(maxOf(-1.0, minOf(1.0, (x.max() - cx).toDouble() / (radii.max() + 1e-6f).toDouble()))).toFloat()
+        // s11: acos of the LARGEST segment cosine (Python semantics) — i.e. the
+        // angle of the segment closest to the +x axis.
+        var maxCos = -1f
+        for (i in 0 until n - 1) {
+            val c = (x[i + 1] - x[i]) / (seg[i] + 1e-9f)
+            if (c > maxCos) maxCos = c
+        }
+        out[11] = acos(maxOf(-1.0, minOf(1.0, maxCos.toDouble()))).toFloat()
         // s12: direction of the LAST SEGMENT (Python training semantics:
         // np.angle(d[-1,0] + 1j*d[-1,1])), not the last point's position angle.
         val lastDx = x[n - 1] - x[n - 2]

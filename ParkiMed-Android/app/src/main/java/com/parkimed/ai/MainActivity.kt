@@ -60,9 +60,40 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.txtDoseTime).text = prefs.doseTime.ifBlank { "08:00" }
 
+        findViewById<LinearLayout>(R.id.btnVoice).setOnClickListener {
+            startActivity(Intent(this, VoiceTaskActivity::class.java))
+        }
+        findViewById<LinearLayout>(R.id.btnMove).setOnClickListener {
+            startActivity(Intent(this, WalkTaskActivity::class.java))
+        }
+        findViewById<LinearLayout>(R.id.btnTap).setOnClickListener {
+            startActivity(Intent(this, TapTaskActivity::class.java))
+        }
+        findViewById<LinearLayout>(R.id.btnSpiral).setOnClickListener {
+            startActivity(Intent(this, SpiralTaskActivity::class.java))
+        }
+        findViewById<MaterialButton>(R.id.btnResults).setOnClickListener {
+            startActivity(Intent(this, ResultsActivity::class.java))
+        }
+        findViewById<MaterialButton>(R.id.btnMedication).setOnClickListener {
+            startActivity(Intent(this, MedicationActivity::class.java))
+        }
+        findViewById<MaterialButton>(R.id.btnHistory).setOnClickListener {
+            startActivity(Intent(this, HistoryActivity::class.java))
+        }
+    }
+
+    /** Re-reads the latest record so the status card is fresh after every task. */
+    private fun refreshStatus() {
         val store = LocalStore(this)
         CoroutineScope(Dispatchers.IO).launch {
-            val recent = store.recent(1)
+            // small settle so a task finishing concurrently has committed its write
+            kotlinx.coroutines.delay(300)
+            var recent = try { store.recent(1) } catch (t: Throwable) { emptyList() }
+            if (recent.isEmpty()) {
+                kotlinx.coroutines.delay(400)
+                recent = try { store.recent(1) } catch (t: Throwable) { emptyList() }
+            }
             runOnUiThread {
                 if (recent.isNotEmpty()) {
                     val r = recent.first()
@@ -95,30 +126,12 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
-        findViewById<LinearLayout>(R.id.btnVoice).setOnClickListener {
-            startActivity(Intent(this, VoiceTaskActivity::class.java))
-        }
-        findViewById<LinearLayout>(R.id.btnMove).setOnClickListener {
-            startActivity(Intent(this, WalkTaskActivity::class.java))
-        }
-        findViewById<LinearLayout>(R.id.btnTap).setOnClickListener {
-            startActivity(Intent(this, TapTaskActivity::class.java))
-        }
-        findViewById<LinearLayout>(R.id.btnSpiral).setOnClickListener {
-            startActivity(Intent(this, SpiralTaskActivity::class.java))
-        }
-        findViewById<MaterialButton>(R.id.btnResults).setOnClickListener {
-            startActivity(Intent(this, ResultsActivity::class.java))
-        }
-        findViewById<MaterialButton>(R.id.btnMedication).setOnClickListener {
-            startActivity(Intent(this, MedicationActivity::class.java))
-        }
-        findViewById<MaterialButton>(R.id.btnHistory).setOnClickListener {
-            startActivity(Intent(this, HistoryActivity::class.java))
-        }
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+    }
     override fun onStart() {
         super.onStart()
         requestPermissionsOnFirstRun()
