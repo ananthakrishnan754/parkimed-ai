@@ -77,8 +77,16 @@ class VoiceTaskActivity : AppCompatActivity() {
                 binding.waveView.setAudio(audio)                // Other modalities deliberately absent (zeros) →
                 // attention gates will down-weight them.
                 try {
-                    val voice = FeatureExtractor.uciVoice(audio, 16000)
+                    // Clinical MDVP features describe STEADY-STATE phonation:
+                    // trim the onset/release transients (first/last 12%) where
+                    // pitch and amplitude are unstable — this matches how the
+                    // UCI features were extracted.
+                    val trim = (audio.size * 0.12f).toInt()
+                    val steady = if (audio.size > trim * 3) audio.copyOfRange(trim, audio.size - trim) else audio
+                    val voice = FeatureExtractor.uciVoice(steady, 16000)
                     try {
+                        openFileOutput("voice_debug.wav", android.content.Context.MODE_PRIVATE)
+                            .use { it.write(wavBytes(steady)) }
                         val rms = kotlin.math.sqrt(audio.map { it.toDouble() * it }.average().toFloat() + 1e-9f)
                         val line = "n=${audio.size} rms=$rms peak=${audio.maxOrNull()}\n" +
                                 voice.take(16).joinToString(separator = ",") { "%.5g".format(it) }
@@ -119,6 +127,20 @@ class VoiceTaskActivity : AppCompatActivity() {
         }
         binding.txtVoiceSummary.visibility = android.view.View.VISIBLE
         binding.txtVoiceSummary.text = s
+    }
+
+    /** 16-bit mono PCM WAV wrapper for the debug dump. */
+    private fun wavBytes(audio: FloatArray): ByteArray {
+        val pcm = ShortArray(audio.size) { (audio[it].coerceIn(-1f, 1f) * 32767f).toInt().toShort() }
+        val out = java.io.ByteArrayOutputStream(44 + pcm.size * 2)
+        fun w(b: ByteArray) = out.write(b)
+        fun i32(v: Int) = w(byteArrayOf((v and 0xFF).toByte(), (v shr 8 and 0xFF).toByte(), (v shr 16 and 0xFF).toByte(), (v shr 24 and 0xFF).toByte()))
+        fun i16(v: Int) = w(byteArrayOf((v and 0xFF).toByte(), (v shr 8 and 0xFF).toByte()))
+        w("RIFF".toByteArray()); i32(36 + pcm.size * 2); w("WAVE".toByteArray())
+        w("fmt ".toByteArray()); i32(16); i16(1); i16(1); i32(16000); i32(32000); i16(2); i16(16)
+        w("data".toByteArray()); i32(pcm.size * 2)
+        for (sv in pcm) i16(sv.toInt())
+        return out.toByteArray()
     }
 
     private fun persistAndFinish(
