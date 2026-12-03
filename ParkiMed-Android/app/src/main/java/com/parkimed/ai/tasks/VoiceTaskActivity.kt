@@ -90,30 +90,39 @@ class VoiceTaskActivity : AppCompatActivity() {
                     // the user how they feel; later takes are normalized
                     // RELATIVE to that personal baseline (change detection).
                     val prefs = com.parkimed.ai.data.UserPrefs(this)
-                    if (!prefs.hasVoiceBaseline && voice[8] > 0f) {
-                        askVoiceBaseline(voice)
+                    val runPipeline: (FloatArray) -> Unit = { v ->
+                        try {
+                            openFileOutput("voice_debug.wav", android.content.Context.MODE_PRIVATE)
+                                .use { it.write(wavBytes(steady)) }
+                            val rms = kotlin.math.sqrt(audio.map { it.toDouble() * it }.average().toFloat() + 1e-9f)
+                            val line = "n=${audio.size} rms=$rms peak=${audio.maxOrNull()}\n" +
+                                    v.take(16).joinToString(separator = ",") { "%.5g".format(it) }
+                            openFileOutput("voice_debug.txt", android.content.Context.MODE_APPEND)
+                                .use { it.write((line + "\n").toByteArray()) }
+                        } catch (e: Exception) { }
+                        val pred = model?.predict(v, FloatArray(36), FloatArray(20), FloatArray(15))
+                        showVoiceSummary(v)
+                        try {
+                            openFileOutput("voice_debug.txt", android.content.Context.MODE_APPEND)
+                                .use { it.write(("=> ${pred?.onOff} pOn=${pred?.pOn} sev=${pred?.severity}\n").toByteArray()) }
+                        } catch (e: Exception) { }
+                        if (pred == null) {
+                            toast("Model not loaded")
+                            binding.btnStart.isEnabled = true
+                        } else {
+                            persistAndFinish(pred, "voice", floatArrayOf(pred.pOn, 0.5f, 0.5f, 0.5f))
+                        }
                     }
-                    voice = calibrateAgainstBaseline(voice, prefs)
-                    try {
-                        openFileOutput("voice_debug.wav", android.content.Context.MODE_PRIVATE)
-                            .use { it.write(wavBytes(steady)) }
-                        val rms = kotlin.math.sqrt(audio.map { it.toDouble() * it }.average().toFloat() + 1e-9f)
-                        val line = "n=${audio.size} rms=$rms peak=${audio.maxOrNull()}\n" +
-                                voice.take(16).joinToString(separator = ",") { "%.5g".format(it) }
-                        openFileOutput("voice_debug.txt", android.content.Context.MODE_APPEND)
-                            .use { it.write((line + "\n").toByteArray()) }
-                    } catch (e: Exception) { }
-                    val pred = model?.predict(voice, FloatArray(36), FloatArray(20), FloatArray(15))
-                    showVoiceSummary(voice)
-                    try {
-                        openFileOutput("voice_debug.txt", android.content.Context.MODE_APPEND)
-                            .use { it.write(("=> ${pred?.onOff} pOn=${pred?.pOn} sev=${pred?.severity}\n").toByteArray()) }
-                    } catch (e: Exception) { }
-                    if (pred == null) {
-                        toast("Model not loaded")
-                        binding.btnStart.isEnabled = true
+                    if (!prefs.hasVoiceBaseline && voice[8] > 0f) {
+                        // first use: capture the personal baseline and WAIT for
+                        // the user's answer before continuing (the dialog needs
+                        // the activity alive)
+                        askVoiceBaseline(voice) { state ->
+                            val v = if (state == "ON") calibrateAgainstBaseline(voice, prefs) else voice
+                            runPipeline(v)
+                        }
                     } else {
-                        persistAndFinish(pred, "voice", floatArrayOf(pred.pOn, 0.5f, 0.5f, 0.5f))
+                        runPipeline(calibrateAgainstBaseline(voice, prefs))
                     }
                 } catch (e: Exception) {
                     runOnUiThread {
@@ -154,17 +163,19 @@ class VoiceTaskActivity : AppCompatActivity() {
     }
 
     /** First-use calibration: capture the user's declared state + voice baseline. */
-    private fun askVoiceBaseline(voice: FloatArray) {
+    private fun askVoiceBaseline(voice: FloatArray, onDone: (String) -> Unit) {
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Personal calibration")
             .setMessage("To compare future checks against YOUR normal voice: right now, is your medicine working or worn off?")
             .setPositiveButton("Working (ON)") { _, _ ->
                 storeBaseline(voice, "ON")
                 toast("Baseline captured — future checks compare against it")
+                onDone("ON")
             }
             .setNegativeButton("Worn off (OFF)") { _, _ ->
                 storeBaseline(voice, "OFF")
                 toast("Baseline captured — future checks compare against it")
+                onDone("OFF")
             }
             .setCancelable(false)
             .show()
@@ -188,7 +199,7 @@ class VoiceTaskActivity : AppCompatActivity() {
         voice: FloatArray,
         prefs: com.parkimed.ai.data.UserPrefs,
     ): FloatArray {
-        if (!prefs.hasVoiceBaseline) return voice
+        if (!prefs.hasVoiceBaseline || prefs.baselineState != "ON") return voice
         val base = prefs.baselineVoice.split(",").mapNotNull { it.toFloatOrNull() }
         if (base.size < 16 || voice.size < 16) return voice
         val out = voice.copyOf()
