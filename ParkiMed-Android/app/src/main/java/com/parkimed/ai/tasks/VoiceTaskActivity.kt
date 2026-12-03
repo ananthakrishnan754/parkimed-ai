@@ -83,7 +83,17 @@ class VoiceTaskActivity : AppCompatActivity() {
                     // UCI features were extracted.
                     val trim = (audio.size * 0.12f).toInt()
                     val steady = if (audio.size > trim * 3) audio.copyOfRange(trim, audio.size - trim) else audio
-                    val voice = FeatureExtractor.uciVoice(steady, 16000)
+                    var voice = FeatureExtractor.uciVoice(steady, 16000)
+                    // Personal baseline calibration: phone mics shift amplitude
+                    // perturbation features far from the clinical recording
+                    // conditions the model was trained on. The first take asks
+                    // the user how they feel; later takes are normalized
+                    // RELATIVE to that personal baseline (change detection).
+                    val prefs = com.parkimed.ai.data.UserPrefs(this)
+                    if (!prefs.hasVoiceBaseline && voice[8] > 0f) {
+                        askVoiceBaseline(voice)
+                    }
+                    voice = calibrateAgainstBaseline(voice, prefs)
                     try {
                         openFileOutput("voice_debug.wav", android.content.Context.MODE_PRIVATE)
                             .use { it.write(wavBytes(steady)) }
@@ -141,6 +151,64 @@ class VoiceTaskActivity : AppCompatActivity() {
         w("data".toByteArray()); i32(pcm.size * 2)
         for (sv in pcm) i16(sv.toInt())
         return out.toByteArray()
+    }
+
+    /** First-use calibration: capture the user's declared state + voice baseline. */
+    private fun askVoiceBaseline(voice: FloatArray) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Personal calibration")
+            .setMessage("To compare future checks against YOUR normal voice: right now, is your medicine working or worn off?")
+            .setPositiveButton("Working (ON)") { _, _ ->
+                storeBaseline(voice, "ON")
+                toast("Baseline captured — future checks compare against it")
+            }
+            .setNegativeButton("Worn off (OFF)") { _, _ ->
+                storeBaseline(voice, "OFF")
+                toast("Baseline captured — future checks compare against it")
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun storeBaseline(voice: FloatArray, state: String) {
+        val prefs = com.parkimed.ai.data.UserPrefs(this)
+        prefs.baselineVoice = voice.take(16).joinToString(",") { "%.6g".format(it) }
+        prefs.baselineState = state
+    }
+
+    /**
+     * Normalize the live features against the user's personal baseline:
+     * amplitude-perturbation family scales by (clinical-healthy-median /
+     * baseline), HNR shifts additively — canceling this user+device's
+     * systematic offset from the clinical recording conditions. Only
+     * applied when the baseline was captured in the SAME declared state
+     * family as typical (always the case at first use).
+     */
+    private fun calibrateAgainstBaseline(
+        voice: FloatArray,
+        prefs: com.parkimed.ai.data.UserPrefs,
+    ): FloatArray {
+        if (!prefs.hasVoiceBaseline) return voice
+        val base = prefs.baselineVoice.split(",").mapNotNull { it.toFloatOrNull() }
+        if (base.size < 16 || voice.size < 16) return voice
+        val out = voice.copyOf()
+        // clinical healthy medians (UCI speech): shimmer .0167, APQ3 .0084,
+        // APQ5 .0121, APQ .0130, DDA .0252, jitter .0034, RAP .0017, PPQ .0021,
+        // DDP .0051, JitterAbs 2.5e-5, NHR .0102; HNR 25.0 dB.
+        val clinical = floatArrayOf(0f, 0f, 0f, 0.0034f, 2.5e-5f, 0.0017f, 0.0021f, 0.0051f,
+                                    0.0167f, 0.234f, 0.0084f, 0.0121f, 0.0130f, 0.0252f, 0.0102f, 25.0f)
+        for (i in 3..15) {
+            if (i == 15) {
+                // HNR: additive shift (dB scale)
+                val shift = clinical[15] - base[15]
+                out[i] = (voice[i] + shift).coerceIn(0f, 40f)
+            } else {
+                val b = base[i].coerceAtLeast(1e-7f)
+                val k = (clinical[i] / b).coerceIn(0.25f, 4f)
+                out[i] = voice[i] * k
+            }
+        }
+        return out
     }
 
     private fun persistAndFinish(

@@ -59,6 +59,18 @@ class UserPrefs(context: Context) {
     fun setAlarms(alarms: Set<String>) =
         sp.edit().putStringSet(KEY_ALARMS, alarms).apply()
 
+    /** Personal voice baseline captured at first use (16 features "a,b,.."). */
+    var baselineVoice: String
+        get() = sp.getString(KEY_BASELINE_VOICE, "").orEmpty()
+        set(v) = sp.edit().putString(KEY_BASELINE_VOICE, v).apply()
+
+    /** The user's declared medication state at baseline capture ("ON"/"OFF"). */
+    var baselineState: String
+        get() = sp.getString(KEY_BASELINE_STATE, "").orEmpty()
+        set(v) = sp.edit().putString(KEY_BASELINE_STATE, v).apply()
+
+    val hasVoiceBaseline: Boolean get() = baselineVoice.isNotBlank() && baselineState.isNotBlank()
+
     val hasApiKey: Boolean get() = apiKey.isNotBlank()
     val profileSummary: String
         get() = buildString {
@@ -90,5 +102,7 @@ class UserPrefs(context: Context) {
         private const val KEY_DOSE_TIME = "dose_time"
         private const val KEY_ONBOARDED = "onboarding_done"
         private const val KEY_ALARMS = "dose_alarm_times"
+        private const val KEY_BASELINE_VOICE = "baseline_voice_16"
+        private const val KEY_BASELINE_STATE = "baseline_voice_state"
     }
 }
