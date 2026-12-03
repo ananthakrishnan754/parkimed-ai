@@ -38,12 +38,26 @@ class AudioCollector(private val sampleRate: Int = 16000) {
         if (minBuf <= 0 || minBuf == AudioRecord.ERROR_BAD_VALUE || minBuf == AudioRecord.ERROR) {
             return FloatArray(0)
         }
-        val rec = AudioRecord(
+        // VOICE_RECOGNITION bypasses AGC/noise-suppression on virtually all
+        // devices — AGC gain-pumping directly modulates the amplitude track
+        // and inflated shimmer/APQ far beyond the clinical range.
+        val minBufSz = maxOf(minBuf, sampleRate / 2)
+        val rec = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBufSz,
+            ).takeIf { it.state == AudioRecord.STATE_INITIALIZED }
+        } catch (t: Throwable) {
+            null
+        } ?: AudioRecord(
             MediaRecorder.AudioSource.MIC,
             sampleRate,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minBuf, sampleRate / 2),
+            minBufSz,
         )
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()

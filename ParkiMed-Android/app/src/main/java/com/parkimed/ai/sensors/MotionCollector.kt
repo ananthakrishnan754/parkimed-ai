@@ -20,6 +20,9 @@ class MotionCollector(context: Context, private val durationMs: Long) :
 
     private val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val samples = mutableListOf<FloatArray>()   // [t,x,y,z,gx,gy,gz]
+    private var t0Ms = -1L                              // first-sample anchor: Float32
+    // cannot hold epoch-millisecond precision (24-bit mantissa -> ~131 s
+    // granularity!), so timestamps are stored RELATIVE to the first sample.
     private var accel: FloatArray? = null
     private var gyro: FloatArray? = null
     private val gravity = FloatArray(3)
@@ -62,9 +65,13 @@ class MotionCollector(context: Context, private val durationMs: Long) :
             }
         }
         val a = accel ?: return
-        val t = System.currentTimeMillis()
-        val g = gyro ?: if (gyroSensor == null) floatArrayOf(0f, 0f, 0f) else return
-        samples.add(floatArrayOf(t.toFloat(), a[0], a[1], a[2], g[0], g[1], g[2]))
+        val now = System.currentTimeMillis()
+        if (t0Ms < 0) t0Ms = now
+        val t = (now - t0Ms).toFloat()                  // ms since first sample
+        // if the gyroscope hardware exists but lags behind the accelerometer,
+        // still keep the sample with zero gyro channels (graceful degradation)
+        val g = gyro ?: FloatArray(3)
+        samples.add(floatArrayOf(t, a[0], a[1], a[2], g[0], g[1], g[2]))
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
