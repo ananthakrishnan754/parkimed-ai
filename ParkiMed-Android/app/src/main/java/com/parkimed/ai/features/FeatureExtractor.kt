@@ -187,9 +187,13 @@ object FeatureExtractor {
     //   RAP/PPQ/DDP relative | Shimmer fraction | Shimmer(dB) dB |
     //   APQ3/APQ5/APQ/DDA relative | NHR fraction | HNR dB
     // ------------------------------------------------------------------
-    fun uciVoice(audio: FloatArray, sampleRate: Int): FloatArray {
+    fun uciVoice(audio: FloatArray, sampleRate: Int): FloatArray = uciVoiceDetailed(audio, sampleRate).first
+
+    /** Full voice vector + quality metrics (recording-level gating). */
+    fun uciVoiceDetailed(audio: FloatArray, sampleRate: Int): Pair<FloatArray, VoiceFeatures.Result> {
         val out = FloatArray(39)
-        if (audio.size < sampleRate / 4) return out          // need ~0.25s
+        val emptyRes = VoiceFeatures.Result()
+        if (audio.size < sampleRate / 4) return out to emptyRes          // need ~0.25s
         // DC removal + loudness normalization (robust to loud/clipped captures:
         // features are amplitude ratios, so this only steadies the autocorrelation)
         var mean = 0.0
@@ -203,22 +207,23 @@ object FeatureExtractor {
             e += d * d
         }
         val rms = sqrt((e / audio.size).toFloat())
-        if (rms < 1e-4f) return out                           // silent
+        if (rms < 1e-4f) return out to emptyRes               // silent
+        val preNormRms = rms
         val gain = 0.09f / (rms + 1e-6f)
         for (i in a.indices) a[i] *= gain
-        val vfe = VoiceFeatures.compute(a, sampleRate)
-        if (!vfe.valid) return out
+        val vfe = VoiceFeatures.compute(a, sampleRate, preNormRms)
+        if (!vfe.valid) return out to vfe
         out[0] = vfe.fo; out[1] = vfe.fhi; out[2] = vfe.flo
         out[3] = vfe.jitterFrac; out[4] = vfe.jitterAbs; out[5] = vfe.rap
         out[6] = vfe.ppq; out[7] = vfe.ddp
         out[8] = vfe.shimmer; out[9] = vfe.shimmerDb; out[10] = vfe.apq3
         out[11] = vfe.apq5; out[12] = vfe.apq; out[13] = vfe.dda
         out[14] = vfe.nhr; out[15] = vfe.hnr
-        return out
+        return out to vfe
     }
 
     /** Period-domain MDVP extraction approximating Praat on sustained /a/. */
-    private object VoiceFeatures {
+    object VoiceFeatures {
         const val MIN_LAG = 53      // 16000/300Hz — vowel Fo ceiling (UCI range 88–260 Hz)
         const val MAX_LAG = 200     // 16000/80Hz
         const val FRAME = 512
@@ -226,7 +231,7 @@ object FeatureExtractor {
 
         data class Frame(val period: Float, val amp: Float, val rmax: Float, val h: Float)
 
-        fun compute(audio: FloatArray, sr: Int): Result {
+        fun compute(audio: FloatArray, sr: Int, preNormRms: Float = 0f): Result {
             if (sr != 16000) return Result()                 // designed for 16 kHz
 
             // ---- pass 1: find the median period from strongly periodic frames ----
@@ -356,6 +361,7 @@ object FeatureExtractor {
                 shimmer = shimmer, shimmerDb = shimmerDb,
                 apq3 = apq3, apq5 = apq5, apq = apq, dda = dda,
                 nhr = nhr, hnr = hnr,
+                inputRms = preNormRms, voicedFrames = frames.size,
             )
         }
 
@@ -457,6 +463,7 @@ object FeatureExtractor {
             val apq3: Float = 0f, val apq5: Float = 0f,
             val apq: Float = 0f, val dda: Float = 0f,
             val nhr: Float = 0f, val hnr: Float = 0f,
+            val inputRms: Float = 0f, val voicedFrames: Int = 0,
         )
     }
 

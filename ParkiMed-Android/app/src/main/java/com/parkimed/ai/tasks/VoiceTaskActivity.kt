@@ -83,20 +83,25 @@ class VoiceTaskActivity : AppCompatActivity() {
                     // UCI features were extracted.
                     val trim = (audio.size * 0.12f).toInt()
                     val steady = if (audio.size > trim * 3) audio.copyOfRange(trim, audio.size - trim) else audio
-                    var voice = FeatureExtractor.uciVoice(steady, 16000)
-                    // Take-to-take averaging: single phonations vary +-100% in
-                    // the jitter family (phonation phase + tracking noise),
-                    // which straddles the head's decision boundary. Averaging
-                    // with the previous take halves that variance; genuine
-                    // degradation persists across takes and still reads OFF.
-                    val prefs = com.parkimed.ai.data.UserPrefs(this)
-                    if (prefs.hasLastVoiceRaw) {
-                        val prev = prefs.lastVoiceRaw.split(",").mapNotNull { it.toFloatOrNull() }
-                        if (prev.size == 16 && voice.size >= 16) {
-                            for (i in 3..15) voice[i] = (voice[i] + prev[i]) / 2f
-                        }
+                    val (voice0, quality) = FeatureExtractor.uciVoiceDetailed(steady, 16000)
+                    // Quality gate: the model's verdict is only meaningful for
+                    // clean phonation. Poor takes get a re-record prompt instead
+                    // of an unreliable ON/OFF.
+                    val voiceIssues = mutableListOf<String>()
+                    if (quality.inputRms < 0.008f) voiceIssues.add("too quiet")
+                    if (quality.voicedFrames < 50) voiceIssues.add("unsteady phonation")
+                    if (quality.valid && quality.hnr < 19.5f) voiceIssues.add("noisy surroundings")
+                    if (voiceIssues.isNotEmpty()) {
+                        toast("Recording unclear (${voiceIssues.joinToString()}) — breathe out, then say a steady AHHH again")
+                        try {
+                            openFileOutput("voice_debug.txt", android.content.Context.MODE_APPEND)
+                                .use { it.write(("GATE ${voiceIssues.joinToString()} rms=${quality.inputRms} voiced=${quality.voicedFrames} hnr=${quality.hnr}\n").toByteArray()) }
+                        } catch (e: Exception) { }
+                        binding.btnStart.isEnabled = true
+                        return@post
                     }
-                    prefs.lastVoiceRaw = voice.take(16).joinToString(",") { "%.6g".format(it) }
+                    val voice = voice0
+                    val prefs = com.parkimed.ai.data.UserPrefs(this)
                     val runPipeline: (FloatArray) -> Unit = { v ->
                         try {
                             openFileOutput("voice_debug.wav", android.content.Context.MODE_PRIVATE)
