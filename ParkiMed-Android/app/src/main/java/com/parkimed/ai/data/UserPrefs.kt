@@ -71,6 +71,13 @@ class UserPrefs(context: Context) {
 
     val hasVoiceBaseline: Boolean get() = baselineVoice.isNotBlank() && baselineState.isNotBlank()
 
+    /** Previous take's raw features (16 slots) for take-to-take averaging. */
+    var lastVoiceRaw: String
+        get() = sp.getString(KEY_LAST_VOICE, "").orEmpty()
+        set(v) = sp.edit().putString(KEY_LAST_VOICE, v).apply()
+
+    val hasLastVoiceRaw: Boolean get() = lastVoiceRaw.isNotBlank()
+
     val hasApiKey: Boolean get() = apiKey.isNotBlank()
     val profileSummary: String
         get() = buildString {
@@ -104,5 +111,6 @@ class UserPrefs(context: Context) {
         private const val KEY_ALARMS = "dose_alarm_times"
         private const val KEY_BASELINE_VOICE = "baseline_voice_16"
         private const val KEY_BASELINE_STATE = "baseline_voice_state"
+        private const val KEY_LAST_VOICE = "last_voice_raw_16"
     }
 }

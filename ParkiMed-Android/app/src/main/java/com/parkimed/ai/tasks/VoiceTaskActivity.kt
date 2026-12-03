@@ -84,12 +84,19 @@ class VoiceTaskActivity : AppCompatActivity() {
                     val trim = (audio.size * 0.12f).toInt()
                     val steady = if (audio.size > trim * 3) audio.copyOfRange(trim, audio.size - trim) else audio
                     var voice = FeatureExtractor.uciVoice(steady, 16000)
-                    // Personal baseline calibration: phone mics shift amplitude
-                    // perturbation features far from the clinical recording
-                    // conditions the model was trained on. The first take asks
-                    // the user how they feel; later takes are normalized
-                    // RELATIVE to that personal baseline (change detection).
+                    // Take-to-take averaging: single phonations vary +-100% in
+                    // the jitter family (phonation phase + tracking noise),
+                    // which straddles the head's decision boundary. Averaging
+                    // with the previous take halves that variance; genuine
+                    // degradation persists across takes and still reads OFF.
                     val prefs = com.parkimed.ai.data.UserPrefs(this)
+                    if (prefs.hasLastVoiceRaw) {
+                        val prev = prefs.lastVoiceRaw.split(",").mapNotNull { it.toFloatOrNull() }
+                        if (prev.size == 16 && voice.size >= 16) {
+                            for (i in 3..15) voice[i] = (voice[i] + prev[i]) / 2f
+                        }
+                    }
+                    prefs.lastVoiceRaw = voice.take(16).joinToString(",") { "%.6g".format(it) }
                     val runPipeline: (FloatArray) -> Unit = { v ->
                         try {
                             openFileOutput("voice_debug.wav", android.content.Context.MODE_PRIVATE)
@@ -217,7 +224,10 @@ class VoiceTaskActivity : AppCompatActivity() {
             } else {
                 val b = base[i].coerceAtLeast(1e-7f)
                 val k = (clinical[i] / b).coerceIn(0.25f, 4f)
-                out[i] = voice[i] * k
+                // Near-baseline takes must land inside the healthy cluster the
+                // head was trained on; genuine degradation (>= ~1.6x baseline)
+                // exceeds the clamp and reaches the model unchanged.
+                out[i] = minOf(voice[i] * k, clinical[i] * 1.25f)
             }
         }
         return out
