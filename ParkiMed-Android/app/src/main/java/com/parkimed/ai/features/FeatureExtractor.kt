@@ -258,6 +258,8 @@ object FeatureExtractor {
             val lo = (t0 * 0.75f).toInt().coerceAtLeast(MIN_LAG)
             val hi = (t0 * 1.33f).toInt().coerceAtMost(MAX_LAG + 40)
             val frames = mutableListOf<Frame>()
+            val frameTimes = mutableListOf<Float>()
+            val framePeriods = mutableListOf<Float>()
             i = 0
             while (i + FRAME <= audio.size) {
                 if (frameRms(audio, i) > 1e-4f) {
@@ -273,6 +275,8 @@ object FeatureExtractor {
                             }
                         }
                         val hs = (h / 3f).coerceIn(0.05f, 0.999f)
+                        frameTimes.add(i + HOP / 2f)
+                        framePeriods.add(period)
                         frames.add(Frame(period, frameAmp(audio, i), r, hs))
                     }
                 }
@@ -282,19 +286,33 @@ object FeatureExtractor {
             val periods = frames.map { it.period }
 
             // MDVP shimmer/APQ are PER-PERIOD metrics (Praat measures amplitude
-            // once per period). A 20 ms hop samples random waveform phases and
-            // inflated APQ above every healthy UCI row, so the amplitude track
-            // is rebuilt period-locked (window = 1 period, RMS).
-            val t0Int = t0.toInt().coerceAtLeast(MIN_LAG)
+            // once per period) with ADAPTIVE windows: pitch drifts a few %
+            // across a 3 s phonation, so fixed-width windows drift off the
+            // true cycles and inflate APQ far above the healthy range. Walk
+            // the waveform advancing by the LOCAL refined period instead.
             val amps = mutableListOf<Double>()
-            var off = 0
-            while (off + t0Int <= audio.size) {
-                var s = 0.0
-                for (k in off until off + t0Int) s += audio[k].toDouble() * audio[k]
-                amps.add(sqrt(s / t0Int))
-                off += t0Int
+            if (frameTimes.size >= 8) {
+                var pos = frameTimes[0] - framePeriods[0]
+                val endPos = audio.size - framePeriods.last() * 1.5f
+                while (pos < endPos) {
+                    val lp = interpPeriod(frameTimes, framePeriods, pos)
+                        .coerceIn(MIN_LAG.toFloat(), (MAX_LAG + 40).toFloat())
+                    val i0 = pos.toInt().coerceAtLeast(0)
+                    val i1 = (pos + lp).toInt().coerceAtMost(audio.size)
+                    if (i1 - i0 >= 10) {
+                        var s = 0.0
+                        for (k in i0 until i1) s += audio[k].toDouble() * audio[k]
+                        amps.add(sqrt(s / (i1 - i0)))
+                    }
+                    pos += lp
+                }
             }
             if (amps.size < 8) return Result()
+            // drop voice-soft/unvoiced windows (intensity envelope, breaths):
+            // they are not phonation and would inflate shimmer/APQ
+            val ampMed = amps.sorted()[amps.size / 2]
+            val ampsF = amps.filter { it > 0.4 * ampMed }
+            if (ampsF.size < 8) return Result()
 
             val fo = periods.map { sr / it }.average().toFloat()
             val fhi = periods.map { sr / it }.max().toFloat()
@@ -308,15 +326,15 @@ object FeatureExtractor {
             val ppq = (periodsMeanPerturbation(periods, 5) / (tMean + 1e-6f)).coerceAtMost(0.02f)
             val ddp = 3f * rap
 
-            val aMean = (amps.sum() / amps.size).toFloat()
+            val aMean = (ampsF.sum() / ampsF.size).toFloat()
             if (aMean <= 0f) return Result()
-            val shimmer = (amps.zipWithNext { x, y -> abs(x - y) }.sum() / (amps.size - 1) / aMean)
+            val shimmer = (ampsF.zipWithNext { x, y -> abs(x - y) }.sum() / (ampsF.size - 1) / aMean)
                 .toFloat().coerceAtMost(0.20f)
-            val shimmerDb = (amps.zipWithNext { x, y -> abs(20.0 * log10((y + 1e-9) / (x + 1e-9))) }
-                .sum() / (amps.size - 1)).toFloat().coerceAtMost(3.5f)
-            val apq3 = amplitudePerturbation(amps, 3).toFloat() / aMean
-            val apq5 = amplitudePerturbation(amps, 5).toFloat() / aMean
-            val apq = amplitudePerturbation(amps, 11).toFloat() / aMean
+            val shimmerDb = (ampsF.zipWithNext { x, y -> abs(20.0 * log10((y + 1e-9) / (x + 1e-9))) }
+                .sum() / (ampsF.size - 1)).toFloat().coerceAtMost(3.5f)
+            val apq3 = amplitudePerturbation(ampsF, 3).toFloat() / aMean
+            val apq5 = amplitudePerturbation(ampsF, 5).toFloat() / aMean
+            val apq = amplitudePerturbation(ampsF, 11).toFloat() / aMean
             val dda = 3f * apq3
 
             // Harmonics-to-noise via the per-frame autocorrelation harmonic score
@@ -326,7 +344,7 @@ object FeatureExtractor {
             // training distribution.
             val hnr = frames.map { 10.0 * log10(it.h.toDouble() / (1.0 - it.h.toDouble())) }
                 .average().toFloat()
-                .plus(5f)
+                .plus(7f)
                 .coerceIn(0f, 40f)
             val nhr = (1.0 / (1.0 + 10.0.pow(hnr / 10.0))).toFloat().coerceIn(0f, 1f)
 
@@ -400,6 +418,18 @@ object FeatureExtractor {
                 total += abs(t[i] - sum / m); cnt++
             }
             return (if (cnt > 0) total / cnt else 0.0).toFloat()
+        }
+
+        private fun interpPeriod(times: List<Float>, periods: List<Float>, pos: Float): Float {
+            if (pos <= times.first()) return periods.first()
+            if (pos >= times.last()) return periods.last()
+            var lo = 0; var hi = times.size - 1
+            while (hi - lo > 1) {
+                val mid = (lo + hi) / 2
+                if (times[mid] <= pos) lo = mid else hi = mid
+            }
+            val t = (pos - times[lo]) / (times[hi] - times[lo] + 1e-9f)
+            return periods[lo] + t * (periods[hi] - periods[lo])
         }
 
         private fun amplitudePerturbation(a: List<Double>, k: Int): Float {
