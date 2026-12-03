@@ -203,11 +203,12 @@ class VoiceTaskActivity : AppCompatActivity() {
         val base = prefs.baselineVoice.split(",").mapNotNull { it.toFloatOrNull() }
         if (base.size < 16 || voice.size < 16) return voice
         val out = voice.copyOf()
-        // clinical healthy medians (UCI speech): shimmer .0167, APQ3 .0084,
-        // APQ5 .0121, APQ .0130, DDA .0252, jitter .0034, RAP .0017, PPQ .0021,
-        // DDP .0051, JitterAbs 2.5e-5, NHR .0102; HNR 25.0 dB.
-        val clinical = floatArrayOf(0f, 0f, 0f, 0.0034f, 2.5e-5f, 0.0017f, 0.0021f, 0.0051f,
-                                    0.0167f, 0.234f, 0.0084f, 0.0121f, 0.0130f, 0.0252f, 0.0102f, 25.0f)
+        // Calibration anchor: a REAL healthy UCI recording (the demo row).
+        // Per-slot medians compose a point the trained head scores OFF (its
+        // boundary hugs the healthy cluster), so the anchor must be an actual
+        // in-distribution healthy row.
+        val clinical = floatArrayOf(0f, 0f, 0f, 0.00289f, 1e-5f, 0.00166f, 0.00168f, 0.00498f,
+                                    0.01098f, 0.097f, 0.00563f, 0.0068f, 0.00802f, 0.01689f, 0.00339f, 26.775f)
         for (i in 3..15) {
             if (i == 15) {
                 // HNR: additive shift (dB scale)
