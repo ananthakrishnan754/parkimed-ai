@@ -138,10 +138,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestPermissionsOnFirstRun() {
-        val missing = listOf(
+        val needed = mutableListOf(
             Manifest.permission.RECORD_AUDIO to "audio tasks",
             Manifest.permission.CAMERA to "pill detection",
-        ).filter { ContextCompat.checkSelfPermission(this, it.first) != PackageManager.PERMISSION_GRANTED }
+        )
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            needed.add(android.Manifest.permission.POST_NOTIFICATIONS to "dose reminders")
+        }
+        val missing = needed.filter {
+            ContextCompat.checkSelfPermission(this, it.first) != PackageManager.PERMISSION_GRANTED
+        }
 
         if (missing.isNotEmpty()) {
             permLauncher.launch(missing.map { it.first }.toTypedArray())
