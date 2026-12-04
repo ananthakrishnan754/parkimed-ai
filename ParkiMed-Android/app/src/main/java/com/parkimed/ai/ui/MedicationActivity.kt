@@ -68,6 +68,18 @@ class MedicationActivity : AppCompatActivity() {
             ).show()
         }
 
+        // Vivo/MIUI-style battery managers silently defer alarms; ask once
+        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            try {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                        .setData(android.net.Uri.parse("package:$packageName")),
+                )
+            } catch (t: Exception) {
+            }
+        }
+
         findViewById<MaterialButton>(R.id.btnLogPill).setOnClickListener {
             startActivity(Intent(this, com.parkimed.ai.camera.PillCaptureActivity::class.java))
         }
@@ -119,7 +131,9 @@ class MedicationActivity : AppCompatActivity() {
     }
 
     private fun alarmIntent(time: String): PendingIntent {
-        val intent = Intent(this, ReminderReceiver::class.java)
+        val intent = Intent(this, ReminderReceiver::class.java).apply {
+            putExtra("time", time)
+        }
         val code = requestCode(time)
         return PendingIntent.getBroadcast(
             this, code, intent,
@@ -148,10 +162,16 @@ class MedicationActivity : AppCompatActivity() {
                 set(Calendar.SECOND, 0)
                 if (before(Calendar.getInstance())) add(Calendar.DAY_OF_YEAR, 1)
             }
-            am.setRepeating(
-                AlarmManager.RTC_WAKEUP, cal.timeInMillis, AlarmManager.INTERVAL_DAY,
-                alarmIntent(t),
-            )
+            // Exact single-shot alarm; the receiver posts the notification
+            // and schedules the NEXT day's occurrence itself. Repeating alarms
+            // get deferred for hours under app-standby on aggressive OEMs.
+            val pi = alarmIntent(t)
+            if (android.os.Build.VERSION.SDK_INT >= 31 && am.canScheduleExactAlarms()) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+            } else {
+                @Suppress("DEPRECATION")
+                am.setExact(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+            }
         }
     }
 }
