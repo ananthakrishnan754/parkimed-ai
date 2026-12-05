@@ -132,7 +132,7 @@ class WalkTaskActivity : AppCompatActivity() {
                     when {
                         summary == null ->
                             Toast.makeText(this, "Not enough data obtained — walk for the full 10 seconds", Toast.LENGTH_LONG).show()
-                        summary.stdMag < 0.25f ->
+                        summary.stdMag < 0.8f ->
                             Toast.makeText(this, "Movement undetected — hold the phone and walk naturally", Toast.LENGTH_LONG).show()
                         else -> {
                             // rhythmic 0.6-3 Hz stride with decent regularity =
