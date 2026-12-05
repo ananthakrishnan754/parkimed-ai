@@ -52,6 +52,7 @@ class TapTaskActivity : AppCompatActivity() {
             binding.rhythmView.setIntervals(collector.intervalMs.map { it.toLong() }.toLongArray())
             val tap = FeatureExtractor.tap(collector.intervalMs, collector.durationMs)
             val pred = model.predict(FloatArray(39), FloatArray(36), tap, FloatArray(15))
+            model.close()
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                 com.parkimed.ai.data.LocalStore(this@TapTaskActivity)
                     .record(pred, "tap", floatArrayOf(0.5f, 0.5f, pred.pOn, 0.5f))
@@ -61,9 +62,7 @@ class TapTaskActivity : AppCompatActivity() {
             }
         } catch (e: Exception) {
             Toast.makeText(this, "Inference failed: ${e.message}", Toast.LENGTH_LONG).show()
-        } finally {
             model.close()
-            finish()
         }
     }
 
