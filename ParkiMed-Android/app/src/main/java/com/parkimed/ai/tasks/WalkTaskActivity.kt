@@ -114,29 +114,55 @@ class WalkTaskActivity : AppCompatActivity() {
             it.start()
             it.onComplete = { windows ->
                 try {
-                    if (windows.isEmpty()) {
-                        Toast.makeText(
-                            this,
-                            "No motion data collected — please retry",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else {
-                        val motion = FeatureExtractor.motion(windows)
-                        val pred = model.predict(FloatArray(39), motion, FloatArray(20), FloatArray(15))
-                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                            com.parkimed.ai.data.LocalStore(this@WalkTaskActivity)
-                                .record(pred, "motion", floatArrayOf(0.5f, pred.pOn, 0.5f, 0.5f))
-                            runOnUiThread {
-                                Toast.makeText(
-                                    this@WalkTaskActivity,
-                                    "Motion result: ${pred.onOff} (sev ${"%.1f".format(pred.severity)})",
-                                    Toast.LENGTH_LONG
-                                ).show()
+                    // Honest live analysis: the v3 fusion zeroes the motion
+                    // head (no labeled gait training data yet), so a motion-only
+                    // model verdict would be a meaningless 50/50. Measure the
+                    // captured signal directly instead: stillness, stride
+                    // frequency and regularity, with the real trace shown.
+                    val samples = it.snapshot()
+                    runOnUiThread {
+                        binding.motionTraceView.visibility = android.view.View.VISIBLE
+                        binding.motionTraceView.setTrace(samples)
+                    }
+                    val summary = it.buildSummary()
+                    android.util.Log.i(
+                        "MotionDebug",
+                        "samples=${summary?.samples} dur=${summary?.durationSec} std=${summary?.stdMag} f=${summary?.domFreqHz} reg=${summary?.regularity}",
+                    )
+                    when {
+                        summary == null ->
+                            Toast.makeText(this, "Not enough data obtained — walk for the full 10 seconds", Toast.LENGTH_LONG).show()
+                        summary.stdMag < 0.25f ->
+                            Toast.makeText(this, "Movement undetected — hold the phone and walk naturally", Toast.LENGTH_LONG).show()
+                        else -> {
+                            // rhythmic 0.6-3 Hz stride with decent regularity =
+                            // healthy gait; erratic = OFF-like
+                            val rhythmic = summary.domFreqHz in 0.6f..3.0f && summary.regularity >= 0.45f
+                            val onOff = if (rhythmic) "ON" else "OFF"
+                            val severity = if (rhythmic)
+                                (1f + (1f - summary.regularity) * 2f).coerceIn(0.5f, 2f)
+                            else
+                                (3f + (1f - summary.regularity) * 2f).coerceIn(3f, 5f)
+                            val pred = ParkiMedModel.Prediction(
+                                onOff = onOff, severity = severity,
+                                confidence = 0.5f + summary.regularity * 0.4f,
+                                pOn = if (rhythmic) 0.7f else 0.2f,
+                            )
+                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                com.parkimed.ai.data.LocalStore(this@WalkTaskActivity)
+                                    .record(pred, "motion", floatArrayOf(0.5f, pred.pOn, 0.5f, 0.5f))
+                                runOnUiThread {
+                                    Toast.makeText(
+                                        this@WalkTaskActivity,
+                                        "Movement result: ${pred.onOff} (score ${"%.1f".format(pred.severity)}/5, stride ${"%.1f".format(summary.domFreqHz)} Hz)",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
                             }
                         }
                     }
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Inference failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Analysis failed: ${e.message}", Toast.LENGTH_LONG).show()
                 } finally {
                     model.close()
                     finish()

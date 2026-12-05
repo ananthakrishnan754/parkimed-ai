@@ -164,6 +164,14 @@
             android:textSize="12sp"
             android:visibility="gone" />
 
+        <com.parkimed.ai.ui.MotionTraceView
+            android:id="@+id/motionTraceView"
+            android:layout_width="match_parent"
+            android:layout_height="140dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:visibility="gone" />
+
         <com.parkimed.ai.ui.GaitView
             android:id="@+id/gaitDemoView"
             android:layout_width="match_parent"

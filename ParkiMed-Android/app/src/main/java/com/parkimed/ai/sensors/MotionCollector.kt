@@ -76,6 +76,59 @@ class MotionCollector(context: Context, private val durationMs: Long) :
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
+    /** Copy of the raw samples for analysis/visualization. */
+    fun snapshot(): List<FloatArray> = samples.sortedBy { it[0] }
+
+    data class Summary(
+        val samples: Int,
+        val durationSec: Float,
+        val stdMag: Float,        // overall movement magnitude
+        val domFreqHz: Float,     // dominant stride frequency
+        val regularity: Float,    // autocorrelation peak 0..1
+    )
+
+    /**
+     * Rule-based movement summary (the v3 model zeroes the motion head, so a
+     * motion-only fused verdict would be a flat 50/50 — this measures the
+     * signal honestly instead: stillness, stride frequency and regularity).
+     */
+    fun buildSummary(): Summary? {
+        val sorted = snapshot()
+        if (sorted.size < 30) return null
+        val t0 = sorted.first()[0]; val t1 = sorted.last()[0]
+        val dur = (t1 - t0) / 1000f
+        if (dur < 3f) return null
+        // resample to 100 Hz magnitude series
+        val n = ((t1 - t0) * 0.1f).toInt().coerceAtMost(4000)
+        val mag = FloatArray(n)
+        var j = 0
+        for (k in 0 until n) {
+            val tk = t0 + k * 10f
+            while (j < sorted.size - 1 && sorted[j][0] < tk) j++
+            val lo = sorted[maxOf(0, j - 1)]; val hi = sorted[minOf(sorted.size - 1, j)]
+            val w = if (hi[0] - lo[0] > 0f) (tk - lo[0]) / (hi[0] - lo[0]) else 0f
+            val ax = lo[1] + w * (hi[1] - lo[1]); val ay = lo[2] + w * (hi[2] - lo[2]); val az = lo[3] + w * (hi[3] - lo[3])
+            mag[k] = sqrt(ax * ax + ay * ay + az * az)
+        }
+        var mean = 0f
+        for (v in mag) mean += v
+        mean /= n
+        var sd = 0f
+        for (v in mag) sd += (v - mean) * (v - mean)
+        sd = sqrt(sd / n)
+        // autocorrelation over detrended signal, lag 20..120 samples (0.2-1.2 s)
+        val det = FloatArray(n) { mag[it] - mean }
+        var bestLag = 0; var bestR = 0f
+        var e0 = 0.0; for (v in det) e0 += v * v
+        for (lag in 20..minOf(120, n / 2)) {
+            var c = 0.0
+            for (k in 0 until n - lag) c += det[k] * det[k + lag]
+            val r = (c / (e0 + 1e-9)).toFloat()
+            if (r > bestR) { bestR = r; bestLag = lag }
+        }
+        return Summary(sorted.size, dur, sd, if (bestLag > 0) 10f / bestLag else 0f, bestR)
+    }
+
     fun buildWindows(): List<FloatArray> {
         // resample to ~100Hz and chunk into windows of 300 with 150 overlap
         val sorted = samples.sortedBy { it[0] }
