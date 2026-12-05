@@ -247,9 +247,7 @@ class VoiceTaskActivity : AppCompatActivity() {
             com.parkimed.ai.data.LocalStore(this@VoiceTaskActivity)
                 .record(pred, sources, perModality)
             runOnUiThread {
-                toast("Voice result: ${pred.onOff} (sev ${"%.1f".format(pred.severity)})")
-                setResult(RESULT_OK)
-                finish()
+                com.parkimed.ai.ui.TaskResult.show(this@VoiceTaskActivity, pred, sources)
             }
         }
     }

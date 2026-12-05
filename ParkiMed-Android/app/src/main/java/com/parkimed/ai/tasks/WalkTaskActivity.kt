@@ -152,20 +152,16 @@ class WalkTaskActivity : AppCompatActivity() {
                                 com.parkimed.ai.data.LocalStore(this@WalkTaskActivity)
                                     .record(pred, "motion", floatArrayOf(0.5f, pred.pOn, 0.5f, 0.5f))
                                 runOnUiThread {
-                                    Toast.makeText(
-                                        this@WalkTaskActivity,
-                                        "Movement result: ${pred.onOff} (score ${"%.1f".format(pred.severity)}/5, stride ${"%.1f".format(summary.domFreqHz)} Hz)",
-                                        Toast.LENGTH_LONG,
-                                    ).show()
+                                    com.parkimed.ai.ui.TaskResult.show(this@WalkTaskActivity, pred, "motion")
                                 }
                             }
                         }
                     }
                 } catch (e: Exception) {
                     Toast.makeText(this, "Analysis failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    finish()
                 } finally {
                     model.close()
-                    finish()
                 }
             }
         }

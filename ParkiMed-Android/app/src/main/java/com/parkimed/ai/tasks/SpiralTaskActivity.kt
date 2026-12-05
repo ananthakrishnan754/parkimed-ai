@@ -53,22 +53,17 @@ class SpiralTaskActivity : AppCompatActivity() {
                 android.util.Log.i("SpiralDebug", "feat " + spiral.joinToString(",") { "%.5g".format(it) })
                 val pred = model.predict(FloatArray(39), FloatArray(36), FloatArray(20), spiral)
                 android.util.Log.i("SpiralDebug", "=> ${pred.onOff} pOn=${pred.pOn} sev=${pred.severity}")
+                model.close()
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                     com.parkimed.ai.data.LocalStore(this@SpiralTaskActivity)
                         .record(pred, "spiral", floatArrayOf(0.5f, 0.5f, 0.5f, pred.pOn))
                     runOnUiThread {
-                        Toast.makeText(
-                            this@SpiralTaskActivity,
-                            "Spiral result: ${pred.onOff} (sev ${"%.1f".format(pred.severity)})",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        com.parkimed.ai.ui.TaskResult.show(this@SpiralTaskActivity, pred, "spiral")
                     }
                 }
             } catch (e: Exception) {
                 Toast.makeText(this, "Inference failed: ${e.message}", Toast.LENGTH_LONG).show()
-            } finally {
                 model.close()
-                finish()
             }
         }
     }

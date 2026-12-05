@@ -56,12 +56,7 @@ class TapTaskActivity : AppCompatActivity() {
                 com.parkimed.ai.data.LocalStore(this@TapTaskActivity)
                     .record(pred, "tap", floatArrayOf(0.5f, 0.5f, pred.pOn, 0.5f))
                 runOnUiThread {
-                    Toast.makeText(
-                        this@TapTaskActivity,
-                        "Tap result: ${pred.onOff} (sev ${"%.1f".format(pred.severity)}, irregularity " +
-                                "${"%.2f".format(collector.rhythmIrregularity)})",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    com.parkimed.ai.ui.TaskResult.show(this@TapTaskActivity, pred, "tap")
                 }
             }
         } catch (e: Exception) {
