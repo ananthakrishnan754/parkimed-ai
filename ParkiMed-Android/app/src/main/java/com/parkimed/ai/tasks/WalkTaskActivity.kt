@@ -137,7 +137,7 @@ class WalkTaskActivity : AppCompatActivity() {
                         else -> {
                             // rhythmic 0.6-3 Hz stride with decent regularity =
                             // healthy gait; erratic = OFF-like
-                            val rhythmic = summary.domFreqHz in 0.6f..3.0f && summary.regularity >= 0.45f
+                            val rhythmic = summary.domFreqHz in 0.6f..3.0f && summary.regularity >= 0.30f
                             val onOff = if (rhythmic) "ON" else "OFF"
                             val severity = if (rhythmic)
                                 (1f + (1f - summary.regularity) * 2f).coerceIn(0.5f, 2f)

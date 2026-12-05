@@ -126,7 +126,7 @@ class MotionCollector(context: Context, private val durationMs: Long) :
             val r = (c / (e0 + 1e-9)).toFloat()
             if (r > bestR) { bestR = r; bestLag = lag }
         }
-        return Summary(sorted.size, dur, sd, if (bestLag > 0) 10f / bestLag else 0f, bestR)
+        return Summary(sorted.size, dur, sd, if (bestLag > 0) 100f / bestLag else 0f, bestR)
     }
 
     fun buildWindows(): List<FloatArray> {
